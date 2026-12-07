@@ -1,0 +1,39 @@
+"use strict";
+const crypto = require("crypto");
+const env = process.env;
+const num = (v, d) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : d; };
+const trimUrl = (s) => String(s || "").trim().replace(/\/+$/, "");
+const originOf = (u) => { try { return new URL(u).origin; } catch (e) { return ""; } };
+
+function load(over = {}) {
+  const e = { ...env, ...over };
+  const MAIN_APP_URL = trimUrl(e.MAIN_APP_URL);
+  const PUBLIC_URL = trimUrl(e.PUBLIC_URL);
+  const allowed = new Set(String(e.ALLOWED_ORIGINS || "").split(",").map((x) => originOf(x.trim())).filter(Boolean));
+  if (MAIN_APP_URL) allowed.add(originOf(MAIN_APP_URL));
+  if (PUBLIC_URL) allowed.add(originOf(PUBLIC_URL));
+  let tp = e.TRUST_PROXY === undefined || e.TRUST_PROXY === "" ? "1" : String(e.TRUST_PROXY);
+  tp = tp === "true" ? true : tp === "false" ? false : /^\d+$/.test(tp) ? Number(tp) : tp;
+  const SECRET = String(e.APP_SECRET || "").trim() || crypto.randomBytes(32).toString("hex");
+  return {
+    PORT: num(e.PORT, 8000),
+    MONGODB_URI: String(e.MONGODB_URI || "").trim(),
+    MONGODB_DB: String(e.MONGODB_DB || "asb_upload").trim(),
+    MAIN_APP_URL, PUBLIC_URL,
+    ALLOWED_ORIGINS: allowed,
+    SECRET, SECRET_IS_RANDOM: !String(e.APP_SECRET || "").trim(),
+    ADMIN_KEY: String(e.ADMIN_KEY || "").trim(),
+    PAYOUT_PER_VIEW_USD: num(e.PAYOUT_PER_VIEW_USD, 0.005),
+    UNLOCK_SECONDS: num(e.UNLOCK_SECONDS, 120),
+    MAX_IMAGE_KB: num(e.MAX_IMAGE_KB, 600),
+    MAX_TEXT: num(e.MAX_TEXT_CHARS, 2000),
+    MAX_TITLE: 80,
+    IP_DAILY_VIEW_CAP: num(e.IP_DAILY_VIEW_CAP, 25),
+    STRICT_IP_DEDUPE: String(e.STRICT_IP_DEDUPE || "true").toLowerCase() !== "false",
+    REPORT_HIDE_AT: num(e.REPORT_HIDE_AT, 3),
+    TRUST_PROXY: tp,
+    // beat rules (seconds): client beats every ~15s; server credits at most BEAT_MAX_STEP per beat and ignores beats faster than BEAT_MIN_STEP
+    BEAT_MIN_STEP: num(e.BEAT_MIN_STEP, 8), BEAT_MAX_STEP: 20, ACTIVE_SLACK: 5,
+  };
+}
+module.exports = { load, originOf };
