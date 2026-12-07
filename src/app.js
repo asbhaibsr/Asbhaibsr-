@@ -1,0 +1,200 @@
+"use strict";
+const express = require("express");
+const helmet = require("helmet");
+const path = require("path");
+const crypto = require("crypto");
+const { makeSigner, newId, limiter, sniffImage } = require("./security");
+const { DAY } = require("./store");
+
+const ID_RE = /^[A-Za-z0-9_-]{8,32}$/;
+const VID_RE = /^[A-Za-z0-9_-]{16,64}$/;
+const OWNER_RE = /^[a-f0-9]{48}$/;
+const SESSION_TTL = 45 * 60 * 1000;       // start-token validity
+const UNLOCK_TTL = 6 * 60 * 60 * 1000;    // content link validity after unlock
+
+function createApp(store, cfg) {
+  const app = express();
+  const S = makeSigner(cfg.SECRET);
+  app.disable("x-powered-by");
+  app.set("trust proxy", cfg.TRUST_PROXY);
+  app.use(helmet({
+    crossOriginResourcePolicy: { policy: "cross-origin" },   // main app (other origin) must be able to show the image
+    contentSecurityPolicy: { directives: {
+      defaultSrc: ["'self'"], scriptSrc: ["'self'"], styleSrc: ["'self'"], imgSrc: ["'self'", "data:", "blob:"],
+      connectSrc: ["'self'"], objectSrc: ["'none'"], frameAncestors: ["'none'"], baseUri: ["'self'"], formAction: ["'self'"],
+    } },
+  }));
+
+  const ipOf = (req) => String(req.ip || req.socket.remoteAddress || "0");
+  const ipHash = (req) => S.hash(ipOf(req));
+  const ownerHashOf = (req) => { const o = String(req.get("x-owner-id") || ""); return OWNER_RE.test(o) ? S.hash("own|" + o) : ""; };
+  const money = (views) => Math.round((views || 0) * cfg.PAYOUT_PER_VIEW_USD * 1e6) / 1e6;
+
+  // ---------- CORS: only the main app (and listed origins) may call the viewer API ----------
+  app.use("/api/public", (req, res, next) => {
+    const o = req.get("origin");
+    if (o && cfg.ALLOWED_ORIGINS.has(o)) {
+      res.set({ "Access-Control-Allow-Origin": o, "Vary": "Origin", "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
+        "Access-Control-Allow-Headers": "Content-Type", "Access-Control-Max-Age": "600" });
+    }
+    if (req.method === "OPTIONS") return res.status(o && cfg.ALLOWED_ORIGINS.has(o) ? 204 : 403).end();
+    next();
+  });
+  app.use("/api", (req, res, next) => { if (!req.path.endsWith("/media")) res.set("Cache-Control", "no-store"); next(); });
+
+  const jsonBody = express.json({ limit: "1200kb" });
+  const rlCreate = limiter({ windowMs: 3600e3, max: 12, key: (r) => "c|" + ipOf(r) });
+  const rlPublic = limiter({ windowMs: 60e3, max: 90, key: (r) => "p|" + ipOf(r) });
+  const rlMe = limiter({ windowMs: 60e3, max: 60, key: (r) => "m|" + ipOf(r) });
+
+  app.get("/health", (req, res) => res.json({ ok: true, store: store.kind }));
+  app.get("/api/config", (req, res) => res.json({
+    ok: true, unlockSeconds: cfg.UNLOCK_SECONDS, perViewUsd: cfg.PAYOUT_PER_VIEW_USD, per1000Usd: Math.round(cfg.PAYOUT_PER_VIEW_USD * 1000 * 100) / 100,
+    maxImageKb: cfg.MAX_IMAGE_KB, maxText: cfg.MAX_TEXT, maxTitle: cfg.MAX_TITLE, mainAppUrl: cfg.MAIN_APP_URL,
+  }));
+
+  // ---------- 1) uploader: create a link ----------
+  app.post("/api/posts", rlCreate, jsonBody, async (req, res) => {
+    try {
+      const b = req.body || {};
+      if (b.agree !== true) return res.status(400).json({ ok: false, error: "agree_required" });
+      const title = String(b.title || "").trim().slice(0, cfg.MAX_TITLE);
+      const text = String(b.text || "").replace(/\r\n/g, "\n").trim();
+      if (text.length > cfg.MAX_TEXT) return res.status(400).json({ ok: false, error: "text_too_long" });
+      let image = null;
+      if (b.image) {
+        const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(b.image));
+        if (!m) return res.status(400).json({ ok: false, error: "bad_image" });
+        const buf = Buffer.from(m[2], "base64");
+        if (buf.length > cfg.MAX_IMAGE_KB * 1024) return res.status(413).json({ ok: false, error: "image_too_big" });
+        const mime = sniffImage(buf);
+        if (!mime) return res.status(400).json({ ok: false, error: "bad_image" });
+        image = { mime, data: buf };
+      }
+      if (!text && !image) return res.status(400).json({ ok: false, error: "empty" });
+      let owner = String(req.get("x-owner-id") || "");
+      if (!OWNER_RE.test(owner)) owner = crypto.randomBytes(24).toString("hex");
+      const viewId = newId(8);
+      await store.createPost({
+        _id: viewId, ownerHash: S.hash("own|" + owner), title, text, image, hasImage: !!image, hasText: !!text, createdAt: Date.now(), views: 0,
+        hidden: false, creatorIpHash: ipHash(req), reports: 0,
+      });
+      const base = cfg.MAIN_APP_URL || `${req.protocol}://${req.get("host")}`;
+      res.json({ ok: true, viewId, link: `${base}/?view=${viewId}`, ownerId: owner, mainAppConfigured: !!cfg.MAIN_APP_URL });
+    } catch (e) { console.error("create", e); res.status(500).json({ ok: false, error: "server" }); }
+  });
+
+  // ---------- 2) uploader: dashboard ----------
+  app.get("/api/me/posts", rlMe, async (req, res) => {
+    const h = ownerHashOf(req); if (!h) return res.json({ ok: true, posts: [], totals: { views: 0, usd: 0 } });
+    const rows = await store.listByOwner(h);
+    const base = cfg.MAIN_APP_URL || `${req.protocol}://${req.get("host")}`;
+    let tv = 0;
+    const posts = rows.map((p) => { tv += p.views || 0; return {
+      viewId: p._id, title: p.title || "", createdAt: p.createdAt, views: p.views || 0, usd: money(p.views),
+      hidden: !!p.hidden, hasImage: !!(p.hasImage || p.image), link: `${base}/?view=${p._id}` }; });
+    res.json({ ok: true, posts, totals: { views: tv, usd: money(tv) }, perViewUsd: cfg.PAYOUT_PER_VIEW_USD });
+  });
+  app.delete("/api/me/posts/:id", rlMe, async (req, res) => {
+    const h = ownerHashOf(req); if (!h || !ID_RE.test(req.params.id)) return res.status(400).json({ ok: false });
+    res.json({ ok: await store.deleteOwned(req.params.id, h) });
+  });
+
+  // ---------- 3) visitor (called from the main app) ----------
+  const live = async (id) => { const p = ID_RE.test(id) ? await store.getPost(id) : null; return p && !p.hidden ? p : null; };
+
+  app.get("/api/public/posts/:id", rlPublic, async (req, res) => {
+    const p = await live(req.params.id); if (!p) return res.status(404).json({ ok: false, error: "not_found" });
+    res.json({ ok: true, id: p._id, title: p.title || "", hasImage: !!p.hasImage, hasText: !!p.hasText, need: cfg.UNLOCK_SECONDS, createdAt: p.createdAt });
+  });
+
+  app.post("/api/public/posts/:id/start", rlPublic, jsonBody, async (req, res) => {
+    const p = await live(req.params.id); if (!p) return res.status(404).json({ ok: false, error: "not_found" });
+    const vid = String((req.body || {}).vid || "");
+    if (!VID_RE.test(vid)) return res.status(400).json({ ok: false, error: "bad_vid" });
+    const key = `${p._id}:${vid}`, now = Date.now();
+    let s = await store.getSession(key);
+    if (!s) s = await store.createSession({ _id: key, viewId: p._id, vid, ipHash: ipHash(req), startedAt: now, lastBeat: now, active: 0, verifiedAt: null, counted: false, countedAt: 0 });
+    else await store.touchBeat(key, now);                       // returning visitor: keep earned seconds, but no free credit for the time away
+    const out = { ok: true, need: cfg.UNLOCK_SECONDS, active: Math.floor(s.active || 0), token: S.sign({ k: key, t: "s", exp: now + SESSION_TTL }) };
+    if (s.verifiedAt) { out.unlocked = true; out.unlock = S.sign({ k: key, t: "u", p: p._id, exp: now + UNLOCK_TTL }); }
+    res.json(out);
+  });
+
+  app.post("/api/public/posts/:id/beat", rlPublic, jsonBody, async (req, res) => {
+    const tk = S.verify((req.body || {}).token);
+    if (!tk || tk.t !== "s" || !String(tk.k).startsWith(req.params.id + ":")) return res.status(401).json({ ok: false, error: "bad_token" });
+    const s = await store.getSession(tk.k); if (!s) return res.status(404).json({ ok: false, error: "no_session" });
+    const now = Date.now();
+    if (req.body.resume === true) { await store.touchBeat(tk.k, now); return res.json({ ok: true, active: Math.floor(s.active), need: cfg.UNLOCK_SECONDS }); }
+    const d = (now - s.lastBeat) / 1000;
+    if (!s.verifiedAt && d >= cfg.BEAT_MIN_STEP) {
+      const add = Math.min(d, cfg.BEAT_MAX_STEP);
+      if (await store.creditActive(tk.k, s.lastBeat, add, now)) s.active += add;
+    }
+    res.json({ ok: true, active: Math.floor(s.active), need: cfg.UNLOCK_SECONDS });
+  });
+
+  async function shouldCount(p, s) {
+    if (p.hidden) return false;
+    if (s.ipHash && s.ipHash === p.creatorIpHash) return false;                                   // uploader's own device/network
+    const since = Date.now() - DAY;
+    if (cfg.STRICT_IP_DEDUPE && await store.ipCountedForPost(s.ipHash, p._id, since)) return false; // same IP, same post, 24h
+    if (await store.countIpSince(s.ipHash, since) >= cfg.IP_DAILY_VIEW_CAP) return false;          // one IP cannot farm many views
+    return true;
+  }
+
+  app.post("/api/public/posts/:id/verify", rlPublic, jsonBody, async (req, res) => {
+    const tk = S.verify((req.body || {}).token);
+    if (!tk || tk.t !== "s" || !String(tk.k).startsWith(req.params.id + ":")) return res.status(401).json({ ok: false, error: "bad_token" });
+    const p = await live(req.params.id); if (!p) return res.status(404).json({ ok: false, error: "not_found" });
+    const s = await store.getSession(tk.k); if (!s) return res.status(404).json({ ok: false, error: "no_session" });
+    const now = Date.now(), need = cfg.UNLOCK_SECONDS;
+    if (!s.verifiedAt) {
+      const wall = (now - s.startedAt) / 1000;
+      const waitWall = need - wall, waitActive = need - cfg.ACTIVE_SLACK - s.active;
+      if (waitWall > 0 || waitActive > 0) return res.json({ ok: false, error: "too_early", wait: Math.max(1, Math.ceil(Math.max(waitWall, waitActive))), active: Math.floor(s.active), need });
+      await store.markVerified(tk.k, now);
+    }
+    let counted = false;
+    if (!s.counted && await shouldCount(p, s) && await store.markCounted(tk.k, now)) { await store.incViews(p._id); counted = true; }
+    const unlock = S.sign({ k: tk.k, t: "u", p: p._id, exp: now + UNLOCK_TTL });
+    res.json({ ok: true, counted, unlock, content: {
+      title: p.title || "", text: p.text || "", hasImage: !!p.hasImage,
+      imageUrl: `/api/public/posts/${p._id}/media?u=${encodeURIComponent(unlock)}` } });
+  });
+
+  app.get("/api/public/posts/:id/media", rlPublic, async (req, res) => {
+    const u = S.verify(String(req.query.u || ""));
+    if (!u || u.t !== "u" || u.p !== req.params.id) return res.status(401).end();
+    const p = await store.getPost(req.params.id, true);
+    if (!p || p.hidden || !p.image || !p.image.data) return res.status(404).end();
+    const data = Buffer.isBuffer(p.image.data) ? p.image.data : Buffer.from(p.image.data.buffer || p.image.data);
+    res.set({ "Content-Type": p.image.mime, "X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=3600", "Content-Disposition": "inline" });
+    res.send(data);
+  });
+
+  app.post("/api/public/posts/:id/report", rlPublic, jsonBody, async (req, res) => {
+    const u = S.verify(String((req.body || {}).unlock || ""));
+    if (!u || u.t !== "u" || u.p !== req.params.id) return res.status(401).json({ ok: false, error: "bad_token" });
+    const n = await store.addReport(req.params.id, ipHash(req), (req.body || {}).reason);
+    if (n >= cfg.REPORT_HIDE_AT) await store.setHidden(req.params.id, true);
+    res.json({ ok: true });
+  });
+
+  // ---------- 4) admin ----------
+  const isAdmin = (req) => cfg.ADMIN_KEY && String(req.get("x-admin-key") || "") === cfg.ADMIN_KEY;
+  app.post("/api/admin/posts/:id/hide", jsonBody, async (req, res) => {
+    if (!isAdmin(req)) return res.status(403).json({ ok: false });
+    res.json({ ok: await store.setHidden(req.params.id, (req.body || {}).hidden !== false) });
+  });
+  app.get("/api/admin/ip", (req, res) => {           // use this once on Koyeb to confirm the visitor IP is read correctly
+    if (!isAdmin(req)) return res.status(403).json({ ok: false });
+    res.json({ ok: true, ip: ipOf(req), xff: req.get("x-forwarded-for") || "", trustProxy: cfg.TRUST_PROXY });
+  });
+
+  app.use(express.static(path.join(__dirname, "..", "public"), { maxAge: "5m", index: "index.html" }));
+  app.use((req, res) => res.status(404).json({ ok: false, error: "not_found" }));
+  return app;
+}
+module.exports = { createApp };
