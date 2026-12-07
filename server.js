@@ -1,0 +1,14 @@
+"use strict";
+const cfg = require("./src/config").load();
+const { createStore } = require("./src/store");
+const { createApp } = require("./src/app");
+
+(async () => {
+  const store = createStore(cfg);
+  await store.init();
+  if (cfg.SECRET_IS_RANDOM) console.warn("[warn] APP_SECRET not set - random secret used. Unlock/session tokens will break on every restart. Set APP_SECRET in Koyeb.");
+  if (!cfg.MAIN_APP_URL) console.warn("[warn] MAIN_APP_URL not set - links will point to this site, not your main app.");
+  if (store.kind === "memory") console.warn("[warn] MONGODB_URI not set - using in-memory store (data is lost on restart).");
+  const app = createApp(store, cfg);
+  app.listen(cfg.PORT, "0.0.0.0", () => console.log(`ASB upload site on :${cfg.PORT} (store=${store.kind})`));
+})().catch((e) => { console.error("fatal", e); process.exit(1); });

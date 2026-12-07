@@ -1,0 +1,95 @@
+# ASB Upload Site (Node.js + Express + MongoDB)
+
+User yahan **photo / chhoti baat** upload karta hai → ek link milta hai:
+`https://YOUR-MAIN-APP-URL/?view=<viewId>`.
+Jab koi visitor wo link **Main App** me kholta hai, content **locked** rehta hai. Visitor app me **2 minute (120 sec)** rukta hai
+(timer tabhi chalta hai jab app khula + screen par ho) → tab content khulta hai aur yahan **1 verified view** ginta hai.
+Reward rule: **$5 per 1,000 verified views = $0.005 per view** (`PAYOUT_PER_VIEW_USD`).
+
+```
+asb-upload-site/
+├─ server.js            ← start file (Koyeb yahi chalata hai)
+├─ src/app.js           ← saare API routes (upload, dashboard, viewer verify, report, admin)
+├─ src/store.js         ← MongoDB store (+ memory store local test ke liye)
+├─ src/security.js      ← signed tokens, rate-limit, image check
+├─ src/config.js        ← env variables
+├─ public/              ← upload page (index.html, app.js, style.css)
+├─ worker/proxy-worker.js ← OPTIONAL Cloudflare Worker (apna domain, Koyeb free par)
+├─ test/api.test.js     ← `npm test`
+├─ Dockerfile  .env.example  package.json
+```
+
+## 1) Environment variables (Koyeb → Service → Environment variables)
+
+| Variable | Zaroori? | Matlab |
+|---|---|---|
+| `MONGODB_URI` | ✅ | MongoDB Atlas (free M0) ka connection string. Khali = memory store, restart par data ud jayega |
+| `MAIN_APP_URL` | ✅ | Aapke Main App ka URL, bina last `/` ke. Link isi se banta hai |
+| `APP_SECRET` | ✅ | Lamba random text (32+ akshar). Badloge to purane session/unlock tokens band ho jayenge |
+| `ALLOWED_ORIGINS` | optional | Extra origins (comma). `MAIN_APP_URL` apne aap allowed hai. **Sirf ye origins viewer API call kar sakte hain** |
+| `ADMIN_KEY` | optional | Post hide karne / IP check ke liye |
+| `PAYOUT_PER_VIEW_USD` | optional | default `0.005` |
+| `UNLOCK_SECONDS` | optional | default `120` |
+| `IP_DAILY_VIEW_CAP` | optional | ek IP se 24h me max verified views (default 25) |
+| `STRICT_IP_DEDUPE` | optional | `true` = ek IP se ek post par 24h me 1 hi view |
+| `REPORT_HIDE_AT` | optional | itne reports par post auto-hide (default 3) |
+| `TRUST_PROXY` | optional | default `1`. Worker/Cloudflare ke peeche ho to `2` |
+| `MAX_IMAGE_KB`, `MAX_TEXT_CHARS` | optional | 600 KB, 2000 |
+| `PORT` | auto | Koyeb 8000 deta hai |
+
+## 2) Deploy on Koyeb (free) — step by step
+
+1. **GitHub**: naya repo banao (jaise `asb-upload-site`) → is folder ki saari files push karo (`node_modules` aur `.env` nahi jayenge, `.gitignore` me hain).
+2. **MongoDB Atlas**: free cluster → Database Access me user banao → Network Access me `0.0.0.0/0` allow → connection string copy karo (`MONGODB_URI`).
+3. **Koyeb** → *Create Service* → **GitHub** → repo chuno → Builder: **Dockerfile** → Instance: **Free** → Port **8000** (HTTP) → Health check path **`/health`**.
+4. Environment variables daalo (upar table). Deploy dabao. URL milega: `https://xxxx-yourorg.koyeb.app`.
+5. Browser me wo URL kholo → upload page dikhna chahiye. Ek test link banao.
+6. **Main App (Koyeb/jaha chal raha hai)** me env add karo: `VIEW_API_URL=https://xxxx-yourorg.koyeb.app` → redeploy.
+7. Test: banaya hua link kholo → upar timer dikhna chahiye → 2 min baad photo/baat khulni chahiye → Upload Site ke *My links* me Views = 1.
+
+> Koyeb free instance kuch der idle rehne par so jaata hai. Pehli request me 5–30 sec lag sakte hain — Main App me iska retry laga hai
+> (3 koshish, har ek 25 sec tak). Isliye pehle visitor ko "⏳" dikhega, phir timer shuru ho jayega.
+
+## 3) Apna domain (jab Koyeb free par domain nahi lagta)
+
+Koyeb free par custom domain add nahi hota. Teen raaste:
+
+1. **Kuch mat karo (sabse aasan):** Upload Site `*.koyeb.app` par rehne do. Share hone wala link to **Main App** ka hota hai (`MAIN_APP_URL/?view=…`), upload site ka domain visitors ko kabhi dikhta hi nahi.
+2. **Main App par apna domain:** `MAIN_APP_URL` me apna domain rakho (agar Main App kisi aisi jagah hai jahan domain lagta hai).
+3. **Upload Site par bhi apna domain, free:** domain ko Cloudflare (free) me add karo → Workers → `worker/proxy-worker.js` paste karo → Variable `ORIGIN=https://xxxx-yourorg.koyeb.app` → Route `upload.yourdomain.com/*`.
+   Koyeb me **`TRUST_PROXY=2`** rakho, phir `GET /api/admin/ip` (header `x-admin-key`) se check karo ki `ip` aapka asli IP dikha raha hai.
+   Phir `VIEW_API_URL` ko bhi `https://upload.yourdomain.com` kar do aur `ALLOWED_ORIGINS` me Main App ka origin rehne do.
+
+## 4) Verified view kaise ginta hai (anti-fraud)
+
+- Visitor ka browser ek random `vid` banata hai. Server **apni ghadi** se check karta hai: kam se kam 120 sec guzre ho **aur** ~115 sec "active" beats mile hon (beat har ~15 sec; app background me ho to beat nahi jaata).
+- Same `vid` se ek post par sirf **1** view. Same IP se ek post par 24h me 1 (`STRICT_IP_DEDUPE`). Ek IP se 24h me max `IP_DAILY_VIEW_CAP`.
+- Uploader ka apna IP (jis network se link banaya) count nahi hota.
+- Content (text/photo) `verify` hone se pehle server se bahar jata hi nahi. Photo ka link sirf signed token ke saath khulta hai.
+- Reports: unlock kiye hue viewer "Report karo" dabate hain; `REPORT_HIDE_AT` par post hide.
+
+**Dhyan rakho:** 100% fraud-proof kuch nahi hota — script wala insaan 2 minute baitha bhi sakta hai. Isliye dashboard me balance **"estimated"** likha hai
+aur final payout aap manually check karke dete ho. Photo ko server par dobara encode nahi karte (EXIF/location browser me canvas se hat jata hai); public launch se pehle
+moderation (adult/illegal content) ka plan zaroor rakho — Report + `ADMIN_KEY` hide isi ke liye hain.
+
+## 5) API (short)
+
+| Route | Kaun | Kaam |
+|---|---|---|
+| `POST /api/posts` | uploader | `{title,text,image(dataURL),agree:true}` → `{viewId,link,ownerId}` |
+| `GET /api/me/posts` (header `X-Owner-Id`) | uploader | links + views + estimated balance |
+| `GET /api/public/posts/:id` | main app | sirf metadata (title, need) — content locked |
+| `POST …/start` `{vid}` → `{token}` | main app | session shuru / resume |
+| `POST …/beat` `{token}` | main app | active time (15 sec) |
+| `POST …/verify` `{token}` | main app | 120 sec baad content + 1 verified view |
+| `GET …/media?u=<unlock>` | main app | photo |
+| `POST …/report` `{unlock}` | main app | report |
+| `POST /api/admin/posts/:id/hide` (`x-admin-key`) | admin | hide |
+
+## 6) Local run
+```bash
+npm install
+cp .env.example .env     # (ya export karke) MAIN_APP_URL=http://localhost:8000
+node server.js           # http://localhost:8000
+npm test
+```
