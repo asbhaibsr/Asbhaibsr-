@@ -2,7 +2,7 @@
 /* Two stores with the same async API:
    - MongoStore  (production, MONGODB_URI set)
    - MemoryStore (local dev / tests; data is lost on restart)
-   posts:       { _id, ownerHash, acct, title, text, image:{mime,data}|null, createdAt, views, hidden, creatorIpHash, reports }
+   posts:       { _id, ownerHash, acct, title, text, link, photo, image:{mime,data}|null, createdAt, views, hidden, creatorIpHash, reports, ownerSeen }
    sessions:    { _id:"<viewId>:<vid>", viewId, vid, ipHash, startedAt, lastBeat, active, verifiedAt, counted, countedAt }
    accounts:    { _id, email, name, pw:{s,h}, createdAt, refBy, pay:{method,id}, banned }
    daily:       { _id:"<acct>:<YYYY-MM-DD>", acct, day, views }
@@ -64,7 +64,24 @@ class MemoryStore {
   async updateAccount(id, set) { const a = this.accounts.get(id); if (!a) return false; Object.assign(a, set); return true; }
   async incDaily(acct, day) { const k = acct + ":" + day; const d = this.daily.get(k) || { _id: k, acct, day, views: 0 }; d.views++; this.daily.set(k, d); }
   async dailyRange(acct, from, to) { return [...this.daily.values()].filter((d) => d.acct === acct && d.day >= from && d.day <= to).sort((a, b) => (a.day < b.day ? -1 : 1)); }
-  async viewsByAcct(acct) { let n = 0; for (const p of this.posts.values()) if (p.acct === acct) n += p.views || 0; return n; }
+  async viewsByAcct(acct) { let n = (this.accounts.get(acct) || {}).archViews || 0; for (const p of this.posts.values()) if (p.acct === acct) n += p.views || 0; return n; }
+  // v15: 21 din purane (na khule) accounts ke link hatao — views account me "archViews" ban kar bache rehte hain
+  async touchAcct(a, now) { const x = this.accounts.get(a); if (x) x.lastSeen = now; }
+  async touchOwner(h, now) { for (const p of this.posts.values()) if (p.ownerHash === h && !p.acct) p.ownerSeen = now; }
+  async purgeInactive(cutoff) {
+    let n = 0; const dead = new Set();
+    for (const a of this.accounts.values()) if ((a.lastSeen || a.createdAt || 0) < cutoff) dead.add(a._id);
+    for (const p of [...this.posts.values()]) {
+      const old = p.acct ? dead.has(p.acct) : ((p.ownerSeen || p.createdAt || 0) < cutoff);
+      if (!old) continue;
+      if (p.acct) { const a = this.accounts.get(p.acct); if (a) a.archViews = (a.archViews || 0) + (p.views || 0); }
+      this.posts.delete(p._id); n++;
+      for (const k of [...this.sessions.keys()]) if (k.startsWith(p._id + ":")) this.sessions.delete(k);
+      this.reports.delete(p._id);
+      if (this.uviews) for (const k of [...this.uviews.keys()]) if (k.startsWith(p._id + ":")) this.uviews.delete(k);
+    }
+    return { posts: n };
+  }
   async refInfo(acct) {
     const kids = [...this.accounts.values()].filter((a) => a.refBy === acct);
     let views = 0; for (const k of kids) views += await this.viewsByAcct(k._id);
@@ -107,6 +124,11 @@ class MongoStore {
     await this.wd.createIndex({ status: 1, at: -1 });
     this.uviews = db.collection("user_views");
     await this.uviews.createIndex({ uid: 1, at: -1 });
+    await this.uviews.createIndex({ viewId: 1 });
+    // v15: purane accounts / links ko pehli baar poore 21 din milte hain (lastSeen pehle nahi tha)
+    const now = Date.now();
+    await this.accounts.updateMany({ lastSeen: { $exists: false } }, { $set: { lastSeen: now } });
+    await this.posts.updateMany({ acct: { $in: [null, ""] }, ownerSeen: { $exists: false } }, { $set: { ownerSeen: now } });
   }
   async createPost(p) { await this.posts.insertOne(p); }
   async getPost(id, withImage = false) { return this.posts.findOne({ _id: id }, withImage ? {} : { projection: { image: 0 } }); }
@@ -150,14 +172,38 @@ class MongoStore {
   async dailyRange(acct, from, to) { return this.daily.find({ acct, day: { $gte: from, $lte: to } }).sort({ day: 1 }).toArray(); }
   async viewsByAcct(acct) {
     const r = await this.posts.aggregate([{ $match: { acct } }, { $group: { _id: null, v: { $sum: "$views" } } }]).toArray();
-    return r.length ? r[0].v || 0 : 0;
+    const a = await this.accounts.findOne({ _id: acct }, { projection: { archViews: 1 } });
+    return (r.length ? r[0].v || 0 : 0) + ((a && a.archViews) || 0);
+  }
+  async touchAcct(a, now) { await this.accounts.updateOne({ _id: a }, { $set: { lastSeen: now } }); }
+  async touchOwner(h, now) { await this.posts.updateMany({ ownerHash: h, acct: { $in: [null, ""] } }, { $set: { ownerSeen: now } }); }
+  async _wipe(ids) {
+    if (!ids.length) return;
+    await this.sessions.deleteMany({ viewId: { $in: ids } }); await this.reports.deleteMany({ viewId: { $in: ids } }); await this.uviews.deleteMany({ viewId: { $in: ids } });
+  }
+  async purgeInactive(cutoff, limit = 300) {
+    let n = 0;
+    const withPosts = await this.posts.distinct("acct", { acct: { $nin: [null, ""] } });
+    const old = { $or: [{ lastSeen: { $lt: cutoff } }, { lastSeen: { $exists: false }, createdAt: { $lt: cutoff } }] };
+    const accts = withPosts.length ? await this.accounts.find({ _id: { $in: withPosts }, ...old }, { projection: { _id: 1 } }).limit(limit).toArray() : [];
+    for (const a of accts) {
+      const ps = await this.posts.find({ acct: a._id }, { projection: { _id: 1, views: 1 } }).toArray();
+      if (!ps.length) continue;
+      const ids = ps.map((p) => p._id), v = ps.reduce((x, p) => x + (p.views || 0), 0);
+      if (v) await this.accounts.updateOne({ _id: a._id }, { $inc: { archViews: v } });
+      await this.posts.deleteMany({ _id: { $in: ids }, acct: a._id }); await this._wipe(ids); n += ids.length;
+    }
+    const anon = await this.posts.find({ acct: { $in: [null, ""] }, $or: [{ ownerSeen: { $lt: cutoff } }, { ownerSeen: { $exists: false }, createdAt: { $lt: cutoff } }] },
+      { projection: { _id: 1 } }).limit(2000).toArray();
+    if (anon.length) { const ids = anon.map((p) => p._id); await this.posts.deleteMany({ _id: { $in: ids } }); await this._wipe(ids); n += ids.length; }
+    return { posts: n };
   }
   async refInfo(acct) {
-    const kids = await this.accounts.find({ refBy: acct }, { projection: { name: 1, createdAt: 1 } }).sort({ createdAt: -1 }).limit(500).toArray();
-    let views = 0;
+    const kids = await this.accounts.find({ refBy: acct }, { projection: { name: 1, createdAt: 1, archViews: 1 } }).sort({ createdAt: -1 }).limit(500).toArray();
+    let views = kids.reduce((x, k) => x + (k.archViews || 0), 0);
     if (kids.length) {
       const r = await this.posts.aggregate([{ $match: { acct: { $in: kids.map((k) => k._id) } } }, { $group: { _id: null, v: { $sum: "$views" } } }]).toArray();
-      views = r.length ? r[0].v || 0 : 0;
+      views += r.length ? r[0].v || 0 : 0;
     }
     return { count: kids.length, views, list: kids.slice(0, 50).map((k) => ({ name: k.name || "Creator", at: k.createdAt })) };
   }

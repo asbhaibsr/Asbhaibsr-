@@ -20,15 +20,30 @@ function createApp(store, cfg) {
   app.use(helmet({
     crossOriginResourcePolicy: { policy: "cross-origin" },   // main app (other origin) must be able to show the image
     contentSecurityPolicy: { directives: {
-      defaultSrc: ["'self'"], scriptSrc: ["'self'"], styleSrc: ["'self'"], imgSrc: ["'self'", "data:", "blob:"],
+      defaultSrc: ["'self'"], scriptSrc: ["'self'"], styleSrc: ["'self'"], imgSrc: ["'self'", "data:", "blob:", "https:"],
       connectSrc: ["'self'"], objectSrc: ["'none'"], frameAncestors: ["'none'"], baseUri: ["'self'"], formAction: ["'self'"],
     } },
   }));
 
-  const ipOf = (req) => String(req.ip || req.socket.remoteAddress || "0");
+  // v15: asli visitor IP — Cloudflare worker X-Forwarded-For me sirf visitor ka IP likhta hai, to sabse pehla wala lo
+  //      (TRUST_PROXY ki ginti par depend nahi; galat proxy ginti se sabka ek hi IP dikh raha tha)
+  const IP_RE = /^(?:\d{1,3}(?:\.\d{1,3}){3}|[0-9a-f:]{2,45})$/i;
+  const ipOf = (req) => {
+    const cf = String(req.get("cf-connecting-ip") || "").trim();
+    const first = String(req.get("x-forwarded-for") || "").split(",")[0].trim();
+    const v = IP_RE.test(first) ? first : (IP_RE.test(cf) ? cf : "");
+    return v || String(req.ip || req.socket.remoteAddress || "0");
+  };
   const ipHash = (req) => S.hash(ipOf(req));
   const ownerHashOf = (req) => { const o = String(req.get("x-owner-id") || ""); return OWNER_RE.test(o) ? S.hash("own|" + o) : ""; };
   const money = (views) => Math.round((views || 0) * cfg.PAYOUT_PER_VIEW_USD * 1e6) / 1e6;
+  // v15: "aakhri baar kab khola" — 21 din na khole to links hat jaate hain (ghante me ek baar likho)
+  const seen = new Map();
+  const touch = (acct, h) => {
+    const k = acct ? "a|" + acct : (h ? "o|" + h : ""); if (!k) return; const now = Date.now();
+    if (now - (seen.get(k) || 0) < 3600e3) return; if (seen.size > 50000) seen.clear(); seen.set(k, now);
+    (acct ? store.touchAcct(acct, now) : store.touchOwner(h, now)).catch((e) => console.error("touch", e));
+  };
   const dayKey = (ms) => new Date(ms + cfg.TZ_OFFSET_MIN * 60000).toISOString().slice(0, 10);
   const acctOf = (req) => { const m = /^Bearer\s+(.+)$/.exec(String(req.get("authorization") || "")); const t = m ? S.verify(m[1]) : null; return t && t.t === "a" && typeof t.a === "string" ? t.a : ""; };
 
@@ -63,6 +78,12 @@ function createApp(store, cfg) {
       const title = String(b.title || "").trim().slice(0, cfg.MAX_TITLE);
       const text = String(b.text || "").replace(/\r\n/g, "\n").trim();
       if (text.length > cfg.MAX_TEXT) return res.status(400).json({ ok: false, error: "text_too_long" });
+      // v15: link post — koi bhi https link (video / channel / app) + photo ka link
+      const link = String(b.link || "").trim().slice(0, 500), photo = String(b.photo || "").trim().slice(0, 500);
+      const okUrl = (u) => { try { const x = new URL(u); return (x.protocol === "https:" || x.protocol === "http:") && !!x.hostname; } catch (e) { return false; } };
+      if (link && !okUrl(link)) return res.status(400).json({ ok: false, error: "bad_link" });
+      if (photo && !(okUrl(photo) && /^https:/i.test(photo))) return res.status(400).json({ ok: false, error: "bad_photo_link" });
+      if (b.image && !cfg.ALLOW_IMAGE_UPLOAD) return res.status(400).json({ ok: false, error: "photo_link_only" });
       let image = null;
       if (b.image) {
         const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(b.image));
@@ -73,14 +94,14 @@ function createApp(store, cfg) {
         if (!mime) return res.status(400).json({ ok: false, error: "bad_image" });
         image = { mime, data: buf };
       }
-      if (!text && !image) return res.status(400).json({ ok: false, error: "empty" });
+      if (!text && !image && !link && !photo) return res.status(400).json({ ok: false, error: "empty" });
       const acct = acctOf(req);
       let owner = String(req.get("x-owner-id") || "");
       if (!OWNER_RE.test(owner)) owner = crypto.randomBytes(24).toString("hex");
       const viewId = newId(8);
       await store.createPost({
-        _id: viewId, ownerHash: S.hash("own|" + owner), acct: acct || null, title, text, image, hasImage: !!image, hasText: !!text, createdAt: Date.now(), views: 0,
-        hidden: false, creatorIpHash: ipHash(req), reports: 0,
+        _id: viewId, ownerHash: S.hash("own|" + owner), acct: acct || null, title, text, link: link || null, photo: photo || null, image, hasImage: !!(image || photo), hasText: !!text,
+        createdAt: Date.now(), ownerSeen: Date.now(), views: 0, hidden: false, creatorIpHash: ipHash(req), reports: 0,
       });
       const base = cfg.MAIN_APP_URL || `${req.protocol}://${req.get("host")}`;
       res.json({ ok: true, viewId, link: `${base}/?view=${viewId}`, ownerId: owner, mainAppConfigured: !!cfg.MAIN_APP_URL });
@@ -90,11 +111,12 @@ function createApp(store, cfg) {
   // ---------- 2) uploader: dashboard ----------
   app.get("/api/me/posts", rlMe, async (req, res) => {
     const acct = acctOf(req), h = ownerHashOf(req); if (!acct && !h) return res.json({ ok: true, posts: [], totals: { views: 0, usd: 0 } });
+    touch(acct, h);
     const rows = acct ? await store.listByAcct(acct) : await store.listByOwner(h);
     const base = cfg.MAIN_APP_URL || `${req.protocol}://${req.get("host")}`;
     let tv = 0;
     const posts = rows.map((p) => { tv += p.views || 0; return {
-      viewId: p._id, title: p.title || "", createdAt: p.createdAt, views: p.views || 0, usd: money(p.views),
+      viewId: p._id, title: p.title || "", createdAt: p.createdAt, views: p.views || 0, usd: money(p.views), pts: Math.round((p.views || 0) * cfg.PAYOUT_PER_VIEW_USD * cfg.PTS_PER_USD), link2: p.link || "",
       hidden: !!p.hidden, hasImage: !!(p.hasImage || p.image), link: `${base}/?view=${p._id}` }; });
     res.json({ ok: true, posts, totals: { views: tv, usd: money(tv) }, perViewUsd: cfg.PAYOUT_PER_VIEW_USD });
   });
@@ -184,8 +206,8 @@ function createApp(store, cfg) {
     }
     const unlock = S.sign({ k: tk.k, t: "u", p: p._id, exp: now + UNLOCK_TTL });
     res.json({ ok: true, counted, login, unlock, content: {
-      title: p.title || "", text: p.text || "", hasImage: !!p.hasImage,
-      imageUrl: `/api/public/posts/${p._id}/media?u=${encodeURIComponent(unlock)}` } });
+      title: p.title || "", text: p.text || "", hasImage: !!p.hasImage, link: p.link || "", photoUrl: p.photo || "",
+      imageUrl: p.photo ? "" : `/api/public/posts/${p._id}/media?u=${encodeURIComponent(unlock)}` } });
   });
 
   app.get("/api/public/posts/:id/media", rlPublic, async (req, res) => {
@@ -217,7 +239,12 @@ function createApp(store, cfg) {
     res.json({ ok: true, ip: ipOf(req), xff: req.get("x-forwarded-for") || "", trustProxy: cfg.TRUST_PROXY });
   });
 
-  require("./accounts").mount(app, store, cfg, { S, jsonBody, ipOf, ownerHashOf, money });
+  require("./accounts").mount(app, store, cfg, { S, jsonBody, ipOf, ownerHashOf, money, touch });
+  // v15: har 6 ghante: 21 din se na khule accounts / links saaf (MongoDB chhota rahe)
+  if (typeof store.purgeInactive === "function" && !cfg.NO_PURGE) {
+    const run = () => store.purgeInactive(Date.now() - cfg.INACTIVE_DAYS * 86400000).then((r) => { if (r && r.posts) console.log("purge: " + r.posts + " purane link hataye"); }).catch((e) => console.error("purge", e));
+    const t1 = setTimeout(run, 90e3), t2 = setInterval(run, 6 * 3600e3); if (t1.unref) t1.unref(); if (t2.unref) t2.unref();
+  }
 
   app.use(express.static(path.join(__dirname, "..", "public"), { maxAge: "5m", index: "index.html" }));
   app.use((req, res) => res.status(404).json({ ok: false, error: "not_found" }));

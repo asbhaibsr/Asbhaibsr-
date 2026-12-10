@@ -33,6 +33,10 @@ asb-upload-site/
 | `IP_DAILY_VIEW_CAP` | optional | ek IP se 24h me max verified views (default 25) |
 | `REQUIRE_LOGIN_VIEWS` | optional | `true` (default jab `MAIN_APP_URL` ho) = sirf login kiye hue user ka view ginta hai (Main App se "view pass" check). `false` = purana tareeka |
 | `USER_DAILY_VIEW_CAP` | optional | ek user (login) 24h me max kitne views de sakta hai (default 200) |
+| `PTS_PER_USD` | optional | kamai points me dikhti hai — $1 = itne pts (default 10000 → 1 view = 50 pts) |
+| `ALLOW_IMAGE_UPLOAD` | optional | `false` (default) = photo seedha upload nahi, sirf photo ka link (MongoDB bachta hai) |
+| `INACTIVE_DAYS` | optional | itne din account / dashboard na khola to us user ke links hat jaate hain (default 21). Kamai account me bachi rehti hai |
+| `MIN_WITHDRAW_USD` | optional | kam se kam withdraw (default $5 = 50,000 pts) |
 | `STRICT_IP_DEDUPE` | optional | `true` = ek IP se ek post par 24h me 1 hi view |
 | `REPORT_HIDE_AT` | optional | itne reports par post auto-hide (default 3) |
 | `TRUST_PROXY` | optional | default `1`. Worker/Cloudflare ke peeche ho to `2` |

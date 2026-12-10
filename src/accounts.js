@@ -21,7 +21,7 @@ const r6 = (n) => Math.round((n || 0) * 1e6) / 1e6;
 const clean = (v, n) => String(v || "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, n);
 
 function mount(app, store, cfg, h) {
-  const { S, jsonBody, ipOf, ownerHashOf } = h;
+  const { S, jsonBody, ipOf, ownerHashOf } = h; const touch = h.touch || (() => {});
   const rate = cfg.PAYOUT_PER_VIEW_USD;
   const dayKey = (ms) => new Date(ms + cfg.TZ_OFFSET_MIN * 60000).toISOString().slice(0, 10);
   const rlAuth = limiter({ windowMs: 10 * 60e3, max: 15, key: (r) => "a|" + ipOf(r) });
@@ -33,6 +33,7 @@ function mount(app, store, cfg, h) {
     const id = acctOf(req); const a = id ? await store.getAccount(id) : null;
     if (!a) { res.status(401).json({ ok: false, error: "login_required" }); return null; }
     if (a.banned) { res.status(403).json({ ok: false, error: "banned" }); return null; }
+    touch(a._id, "");
     return a;
   }
   const pub = (a) => ({ id: a._id, email: a.email, name: a.name || "", createdAt: a.createdAt, pay: a.pay || null, ref: a._id });
@@ -79,7 +80,7 @@ function mount(app, store, cfg, h) {
   // ---------- me ----------
   app.get("/api/me", rlMe, async (req, res) => {
     const a = await need(req, res); if (!a) return;
-    res.json({ ok: true, me: pub(a), money: await money(a), cfg: { perViewUsd: rate, per1000Usd: r6(rate * 1000), minWithdrawUsd: cfg.MIN_WITHDRAW_USD, refPct: cfg.REF_PCT, methods: METHODS, support: cfg.SUPPORT_URL } });
+    res.json({ ok: true, me: pub(a), money: await money(a), cfg: { perViewUsd: rate, per1000Usd: r6(rate * 1000), ptsPerUsd: cfg.PTS_PER_USD, inactiveDays: cfg.INACTIVE_DAYS, minWithdrawUsd: cfg.MIN_WITHDRAW_USD, refPct: cfg.REF_PCT, methods: METHODS, support: cfg.SUPPORT_URL } });
   });
   app.post("/api/me/password", rlAuth, jsonBody, async (req, res) => {
     const a = await need(req, res); if (!a) return;
@@ -153,8 +154,8 @@ function mount(app, store, cfg, h) {
     try {
       if (!pubCache.v || Date.now() - pubCache.at > 5 * 60e3) pubCache = { at: Date.now(), v: await store.publicStats() };
       res.set("Cache-Control", "public, max-age=120");
-      res.json({ ok: true, ...pubCache.v, per1000Usd: r6(rate * 1000), minWithdrawUsd: cfg.MIN_WITHDRAW_USD, refPct: cfg.REF_PCT });
-    } catch (e) { res.json({ ok: true, views: 0, posts: 0, creators: 0, per1000Usd: r6(rate * 1000), minWithdrawUsd: cfg.MIN_WITHDRAW_USD, refPct: cfg.REF_PCT }); }
+      res.json({ ok: true, ...pubCache.v, per1000Usd: r6(rate * 1000), ptsPerUsd: cfg.PTS_PER_USD, minWithdrawUsd: cfg.MIN_WITHDRAW_USD, refPct: cfg.REF_PCT });
+    } catch (e) { res.json({ ok: true, views: 0, posts: 0, creators: 0, per1000Usd: r6(rate * 1000), ptsPerUsd: cfg.PTS_PER_USD, minWithdrawUsd: cfg.MIN_WITHDRAW_USD, refPct: cfg.REF_PCT }); }
   });
 
   // ---------- admin: payouts ----------

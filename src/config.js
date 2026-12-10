@@ -37,10 +37,16 @@ function load(over = {}) {
     TRUST_PROXY: tp,
     // beat rules (seconds): client beats every ~15s; server credits at most BEAT_MAX_STEP per beat and ignores beats faster than BEAT_MIN_STEP
     BEAT_MIN_STEP: num(e.BEAT_MIN_STEP, 8), BEAT_MAX_STEP: 20, ACTIVE_SLACK: 5,
-    MIN_WITHDRAW_USD: num(e.MIN_WITHDRAW_USD, 2),          // isse kam par withdraw nahi
+    MIN_WITHDRAW_USD: num(e.MIN_WITHDRAW_USD, 5),          // isse kam par withdraw nahi ($5 = 50,000 pts)
     REF_PCT: num(e.REF_PCT, 5),                            // referral: dost ki kamai ka itna % aapko (alag se, dost ka kuch nahi katta)
     SUPPORT_URL: String(e.SUPPORT_URL || "").trim(),       // jaise https://t.me/aapka_support
     TZ_OFFSET_MIN: 330,                                    // stats India time (Asia/Kolkata) me
+    // v15: kamai points me dikhti hai — 1 view = 50 pts (10,000 pts = $1). Withdraw $5 (= 50,000 pts) se
+    PTS_PER_USD: num(e.PTS_PER_USD, 10000),
+    // v15: photo seedha upload nahi (DB bachao) — photo / video ka LINK daalo
+    ALLOW_IMAGE_UPLOAD: String(e.ALLOW_IMAGE_UPLOAD || "false").toLowerCase() === "true",
+    // v15: itne din account / dashboard na khola to us user ke saare link (post) hat jaate hain — kamai (views) account me bachi rehti hai
+    INACTIVE_DAYS: num(e.INACTIVE_DAYS, 21),
   };
 }
 module.exports = { load, originOf };

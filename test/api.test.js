@@ -10,7 +10,7 @@ const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function boot(over = {}) {
-  const cfg = load({ MAIN_APP_URL: "https://main.example.com", APP_SECRET: "test-secret", UNLOCK_SECONDS: "3", BEAT_MIN_STEP: "1", TRUST_PROXY: "1", ADMIN_KEY: "adm", REQUIRE_LOGIN_VIEWS: "false", ...over });
+  const cfg = load({ MAIN_APP_URL: "https://main.example.com", APP_SECRET: "test-secret", UNLOCK_SECONDS: "3", BEAT_MIN_STEP: "1", TRUST_PROXY: "1", ADMIN_KEY: "adm", REQUIRE_LOGIN_VIEWS: "false", ALLOW_IMAGE_UPLOAD: "true", ...over });
   const store = new MemoryStore();
   const app = createApp(store, cfg);
   const server = await new Promise((r) => { const s = app.listen(0, "127.0.0.1", () => r(s)); });
