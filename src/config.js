@@ -34,6 +34,10 @@ function load(over = {}) {
     TRUST_PROXY: tp,
     // beat rules (seconds): client beats every ~15s; server credits at most BEAT_MAX_STEP per beat and ignores beats faster than BEAT_MIN_STEP
     BEAT_MIN_STEP: num(e.BEAT_MIN_STEP, 8), BEAT_MAX_STEP: 20, ACTIVE_SLACK: 5,
+    MIN_WITHDRAW_USD: num(e.MIN_WITHDRAW_USD, 2),          // isse kam par withdraw nahi
+    REF_PCT: num(e.REF_PCT, 5),                            // referral: dost ki kamai ka itna % aapko (alag se, dost ka kuch nahi katta)
+    SUPPORT_URL: String(e.SUPPORT_URL || "").trim(),       // jaise https://t.me/aapka_support
+    TZ_OFFSET_MIN: 330,                                    // stats India time (Asia/Kolkata) me
   };
 }
 module.exports = { load, originOf };

@@ -93,3 +93,17 @@ cp .env.example .env     # (ya export karke) MAIN_APP_URL=http://localhost:8000
 node server.js           # http://localhost:8000
 npm test
 ```
+
+## 4) v2: Creator website (ZioBox jaisa) — account, dashboard, withdraw
+
+- **Website**: landing page + login / account (email + password). Login ke baad: Dashboard (aaj ki kamai, andaza, kul views, kamai, referral, mahine ka graph + table), My Posts, Upload, Withdraw, Referrals, Settings, Support.
+- **Purane links**: jis phone / browser se pehle links banaye the, usi se login karo — purane links apne aap account me jud jaate hain.
+- **Views**: Main App me link khulne par dekhne wala pehle app me **ek kaam** karta hai (spin / task / entry / puzzle / creator post), phir 2 min timer — tab 1 view.
+- **Withdraw**: user Settings me UPI / Paytm / PayPal / Bank / USDT ID daalta hai, phir request. Aap `https://<upload-site>/admin.html` kholo, `ADMIN_KEY` daalo → Approve / Paid (complete) / Cancel / Return.
+
+| Naye variables | Default | Matlab |
+|---|---|---|
+| `MIN_WITHDRAW_USD` | `2` | isse kam withdraw nahi |
+| `REF_PCT` | `5` | referral: dost ki kamai ka itna % (alag se) |
+| `SUPPORT_URL` | bot link | Support page ka Telegram link |
+| `ADMIN_KEY` | — | **zaroori** — payouts page ke liye lamba random text |

@@ -1,0 +1,180 @@
+"use strict";
+/* Creator accounts (email + password), dashboard stats, referral, withdraw, admin payouts.
+   Token: "Authorization: Bearer <signed {t:'a', a:<acctId>}>" — 90 din chalta hai. */
+const crypto = require("crypto");
+const { newId, limiter } = require("./security");
+
+const EMAIL_RE = /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$/;
+const OWNER_RE = /^[a-f0-9]{48}$/;
+const WD_ID = /^[A-Za-z0-9_-]{8,32}$/;
+const METHODS = { upi: "UPI", paytm: "Paytm", paypal: "PayPal", bank: "Bank (IMPS)", usdt: "USDT (TRC20)" };
+const STATUSES = ["pending", "approved", "complete", "cancelled", "returned"];
+const TOKEN_MS = 90 * 86400000;
+
+function pwHash(pw, salt) { salt = salt || crypto.randomBytes(16).toString("hex"); return { s: salt, h: crypto.scryptSync(String(pw), salt, 32).toString("hex") }; }
+function pwOk(pw, rec) {
+  if (!rec || !rec.s || !rec.h) return false;
+  const a = Buffer.from(pwHash(pw, rec.s).h, "hex"), b = Buffer.from(rec.h, "hex");
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+const r6 = (n) => Math.round((n || 0) * 1e6) / 1e6;
+const clean = (v, n) => String(v || "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, n);
+
+function mount(app, store, cfg, h) {
+  const { S, jsonBody, ipOf, ownerHashOf } = h;
+  const rate = cfg.PAYOUT_PER_VIEW_USD;
+  const dayKey = (ms) => new Date(ms + cfg.TZ_OFFSET_MIN * 60000).toISOString().slice(0, 10);
+  const rlAuth = limiter({ windowMs: 10 * 60e3, max: 15, key: (r) => "a|" + ipOf(r) });
+  const rlMe = limiter({ windowMs: 60e3, max: 90, key: (r) => "me|" + ipOf(r) });
+  const rlWd = limiter({ windowMs: 3600e3, max: 6, key: (r) => "wd|" + ipOf(r) });
+  const tokenFor = (a) => S.sign({ t: "a", a: a._id, exp: Date.now() + TOKEN_MS });
+  const acctOf = (req) => { const m = /^Bearer\s+(.+)$/.exec(String(req.get("authorization") || "")); const t = m ? S.verify(m[1]) : null; return t && t.t === "a" && typeof t.a === "string" ? t.a : ""; };
+  async function need(req, res) {
+    const id = acctOf(req); const a = id ? await store.getAccount(id) : null;
+    if (!a) { res.status(401).json({ ok: false, error: "login_required" }); return null; }
+    if (a.banned) { res.status(403).json({ ok: false, error: "banned" }); return null; }
+    return a;
+  }
+  const pub = (a) => ({ id: a._id, email: a.email, name: a.name || "", createdAt: a.createdAt, pay: a.pay || null, ref: a._id });
+  async function claim(req, a) {         // purane (bina account) links isi account me jod do
+    const o = String((req.body || {}).ownerId || req.get("x-owner-id") || "");
+    if (OWNER_RE.test(o)) { try { return await store.claimOwner(S.hash("own|" + o), a._id); } catch (e) { return 0; } }
+    return 0;
+  }
+  async function money(a) {
+    const views = await store.viewsByAcct(a._id);
+    const ref = await store.refInfo(a._id);
+    const earned = r6(views * rate), refEarned = r6(ref.views * rate * cfg.REF_PCT / 100);
+    const wd = await store.sumWithdrawals(a._id);
+    const available = Math.max(0, r6(earned + refEarned - wd.paid));
+    return { views, earned, refEarned, refCount: ref.count, pending: r6(wd.pending), withdrawn: r6(wd.done), available };
+  }
+
+  // ---------- signup / login ----------
+  app.post("/api/auth/signup", rlAuth, jsonBody, async (req, res) => {
+    try {
+      const b = req.body || {}, email = String(b.email || "").trim().toLowerCase(), pw = String(b.password || "");
+      if (b.agree !== true) return res.status(400).json({ ok: false, error: "agree_required" });
+      if (!EMAIL_RE.test(email)) return res.status(400).json({ ok: false, error: "bad_email" });
+      if (pw.length < 6 || pw.length > 100) return res.status(400).json({ ok: false, error: "weak_password" });
+      let refBy = String(b.ref || "").trim();
+      if (refBy && !(/^[A-Za-z0-9_-]{6,32}$/.test(refBy) && await store.getAccount(refBy))) refBy = "";
+      const a = { _id: newId(9), email, name: clean(b.name, 40) || email.split("@")[0], pw: pwHash(pw), createdAt: Date.now(), refBy: refBy || null, pay: null, banned: false, ipHash: S.hash(ipOf(req)) };
+      try { await store.createAccount(a); } catch (e) { if (e && e.code === 11000) return res.status(409).json({ ok: false, error: "email_taken" }); throw e; }
+      const claimed = await claim(req, a);
+      res.json({ ok: true, token: tokenFor(a), me: pub(a), claimed });
+    } catch (e) { console.error("signup", e); res.status(500).json({ ok: false, error: "server" }); }
+  });
+  app.post("/api/auth/login", rlAuth, jsonBody, async (req, res) => {
+    try {
+      const b = req.body || {}, email = String(b.email || "").trim().toLowerCase();
+      const a = EMAIL_RE.test(email) ? await store.getAccountByEmail(email) : null;
+      if (!a || !pwOk(b.password, a.pw)) return res.status(401).json({ ok: false, error: "wrong_login" });
+      if (a.banned) return res.status(403).json({ ok: false, error: "banned" });
+      const claimed = await claim(req, a);
+      res.json({ ok: true, token: tokenFor(a), me: pub(a), claimed });
+    } catch (e) { console.error("login", e); res.status(500).json({ ok: false, error: "server" }); }
+  });
+
+  // ---------- me ----------
+  app.get("/api/me", rlMe, async (req, res) => {
+    const a = await need(req, res); if (!a) return;
+    res.json({ ok: true, me: pub(a), money: await money(a), cfg: { perViewUsd: rate, per1000Usd: r6(rate * 1000), minWithdrawUsd: cfg.MIN_WITHDRAW_USD, refPct: cfg.REF_PCT, methods: METHODS, support: cfg.SUPPORT_URL } });
+  });
+  app.post("/api/me/password", rlAuth, jsonBody, async (req, res) => {
+    const a = await need(req, res); if (!a) return;
+    const b = req.body || {};
+    if (!pwOk(b.old, a.pw)) return res.status(400).json({ ok: false, error: "wrong_password" });
+    if (String(b.password || "").length < 6) return res.status(400).json({ ok: false, error: "weak_password" });
+    await store.updateAccount(a._id, { pw: pwHash(b.password) }); res.json({ ok: true });
+  });
+  app.post("/api/me/profile", rlMe, jsonBody, async (req, res) => {
+    const a = await need(req, res); if (!a) return;
+    const b = req.body || {}, set = {};
+    if (b.name != null) set.name = clean(b.name, 40) || a.name;
+    if (b.pay) {
+      const m = String(b.pay.method || ""), id = clean(b.pay.id, 120);
+      if (!METHODS[m]) return res.status(400).json({ ok: false, error: "bad_method" });
+      if (id.length < 4) return res.status(400).json({ ok: false, error: "bad_pay_id" });
+      set.pay = { method: m, id };
+    }
+    await store.updateAccount(a._id, set); res.json({ ok: true, me: pub({ ...a, ...set }) });
+  });
+
+  // ---------- stats (dashboard) ----------
+  app.get("/api/me/stats", rlMe, async (req, res) => {
+    const a = await need(req, res); if (!a) return;
+    const now = Date.now(), today = dayKey(now);
+    let month = String(req.query.month || today.slice(0, 7)); if (!/^\d{4}-\d{2}$/.test(month)) month = today.slice(0, 7);
+    const [y, mo] = month.split("-").map(Number), days = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+    const rows = await store.dailyRange(a._id, month + "-01", month + "-" + String(days).padStart(2, "0"));
+    const by = {}; rows.forEach((r) => { by[r.day] = r.views || 0; });
+    const list = []; for (let d = 1; d <= days; d++) { const k = month + "-" + String(d).padStart(2, "0"); list.push({ day: k, views: by[k] || 0, usd: r6((by[k] || 0) * rate) }); }
+    const last7 = await store.dailyRange(a._id, dayKey(now - 7 * 86400000), dayKey(now - 86400000));
+    const avg7 = last7.reduce((s, r) => s + (r.views || 0), 0) / 7;
+    const tRow = (await store.dailyRange(a._id, today, today))[0];
+    const tv = tRow ? tRow.views || 0 : 0;
+    const months = []; const c0 = new Date(a.createdAt || now); const cy = c0.getUTCFullYear(), cm = c0.getUTCMonth();
+    for (let k = 0; k < 24; k++) { const d = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1 - k, 1)); if (d.getUTCFullYear() < cy || (d.getUTCFullYear() === cy && d.getUTCMonth() < cm)) break; months.push(d.toISOString().slice(0, 7)); }
+    res.json({ ok: true, month, months: months.length ? months : [today.slice(0, 7)], days: list, today: { views: tv, usd: r6(tv * rate) },
+      expected: r6(avg7 * rate), money: await money(a), per1000Usd: r6(rate * 1000), tz: "Asia/Kolkata" });
+  });
+
+  // ---------- referrals ----------
+  app.get("/api/me/referrals", rlMe, async (req, res) => {
+    const a = await need(req, res); if (!a) return;
+    const r = await store.refInfo(a._id);
+    res.json({ ok: true, code: a._id, pct: cfg.REF_PCT, count: r.count, earned: r6(r.views * rate * cfg.REF_PCT / 100), list: r.list });
+  });
+
+  // ---------- withdraw ----------
+  const wdPub = (w) => ({ id: w._id, usd: w.usd, method: METHODS[w.method] || w.method, payId: w.payId, status: w.status, at: w.at, doneAt: w.doneAt || null, note: w.note || "" });
+  app.get("/api/me/withdrawals", rlMe, async (req, res) => {
+    const a = await need(req, res); if (!a) return;
+    res.json({ ok: true, rows: (await store.listWithdrawals(a._id)).map(wdPub), money: await money(a), min: cfg.MIN_WITHDRAW_USD, pay: a.pay || null, methods: METHODS });
+  });
+  app.post("/api/me/withdrawals", rlWd, jsonBody, async (req, res) => {
+    const a = await need(req, res); if (!a) return;
+    if (!a.pay || !METHODS[a.pay.method]) return res.status(400).json({ ok: false, error: "set_payment" });
+    const m = await money(a), usd = r6(Number((req.body || {}).usd || 0));
+    if (!(usd > 0)) return res.status(400).json({ ok: false, error: "bad_amount" });
+    if (usd < cfg.MIN_WITHDRAW_USD) return res.status(400).json({ ok: false, error: "below_min", min: cfg.MIN_WITHDRAW_USD });
+    if (usd > m.available + 1e-9) return res.status(400).json({ ok: false, error: "low_balance", available: m.available });
+    const open = (await store.listWithdrawals(a._id)).filter((w) => w.status === "pending").length;
+    if (open >= 2) return res.status(400).json({ ok: false, error: "too_many_pending" });
+    const w = { _id: newId(9), acct: a._id, email: a.email, usd, method: a.pay.method, payId: a.pay.id, status: "pending", at: Date.now(), doneAt: null, note: "" };
+    await store.createWithdrawal(w);
+    res.json({ ok: true, row: wdPub(w), money: await money(a) });
+  });
+
+  // ---------- public numbers (landing page) ----------
+  let pubCache = { at: 0, v: null };
+  app.get("/api/stats", async (req, res) => {
+    try {
+      if (!pubCache.v || Date.now() - pubCache.at > 5 * 60e3) pubCache = { at: Date.now(), v: await store.publicStats() };
+      res.set("Cache-Control", "public, max-age=120");
+      res.json({ ok: true, ...pubCache.v, per1000Usd: r6(rate * 1000), minWithdrawUsd: cfg.MIN_WITHDRAW_USD, refPct: cfg.REF_PCT });
+    } catch (e) { res.json({ ok: true, views: 0, posts: 0, creators: 0, per1000Usd: r6(rate * 1000), minWithdrawUsd: cfg.MIN_WITHDRAW_USD, refPct: cfg.REF_PCT }); }
+  });
+
+  // ---------- admin: payouts ----------
+  const isAdmin = (req) => cfg.ADMIN_KEY && String(req.get("x-admin-key") || "") === cfg.ADMIN_KEY;
+  app.get("/api/admin/withdrawals", async (req, res) => {
+    if (!isAdmin(req)) return res.status(403).json({ ok: false });
+    const st = STATUSES.includes(String(req.query.status)) ? String(req.query.status) : "";
+    res.json({ ok: true, rows: (await store.adminWithdrawals(st)).map((w) => ({ ...wdPub(w), email: w.email, acct: w.acct })) });
+  });
+  app.post("/api/admin/withdrawals/:id", jsonBody, async (req, res) => {
+    if (!isAdmin(req)) return res.status(403).json({ ok: false });
+    const st = String((req.body || {}).status || "");
+    if (!WD_ID.test(req.params.id) || !STATUSES.includes(st)) return res.status(400).json({ ok: false });
+    res.json({ ok: await store.setWithdrawal(req.params.id, { status: st, note: clean((req.body || {}).note, 200), doneAt: Date.now() }) });
+  });
+  app.post("/api/admin/accounts/:id/ban", jsonBody, async (req, res) => {
+    if (!isAdmin(req)) return res.status(403).json({ ok: false });
+    res.json({ ok: await store.updateAccount(String(req.params.id), { banned: (req.body || {}).banned !== false }) });
+  });
+
+  return { acctOf };
+}
+module.exports = { mount, pwHash, pwOk };

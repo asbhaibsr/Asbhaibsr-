@@ -29,6 +29,8 @@ function createApp(store, cfg) {
   const ipHash = (req) => S.hash(ipOf(req));
   const ownerHashOf = (req) => { const o = String(req.get("x-owner-id") || ""); return OWNER_RE.test(o) ? S.hash("own|" + o) : ""; };
   const money = (views) => Math.round((views || 0) * cfg.PAYOUT_PER_VIEW_USD * 1e6) / 1e6;
+  const dayKey = (ms) => new Date(ms + cfg.TZ_OFFSET_MIN * 60000).toISOString().slice(0, 10);
+  const acctOf = (req) => { const m = /^Bearer\s+(.+)$/.exec(String(req.get("authorization") || "")); const t = m ? S.verify(m[1]) : null; return t && t.t === "a" && typeof t.a === "string" ? t.a : ""; };
 
   // ---------- CORS: only the main app (and listed origins) may call the viewer API ----------
   app.use("/api/public", (req, res, next) => {
@@ -72,11 +74,12 @@ function createApp(store, cfg) {
         image = { mime, data: buf };
       }
       if (!text && !image) return res.status(400).json({ ok: false, error: "empty" });
+      const acct = acctOf(req);
       let owner = String(req.get("x-owner-id") || "");
       if (!OWNER_RE.test(owner)) owner = crypto.randomBytes(24).toString("hex");
       const viewId = newId(8);
       await store.createPost({
-        _id: viewId, ownerHash: S.hash("own|" + owner), title, text, image, hasImage: !!image, hasText: !!text, createdAt: Date.now(), views: 0,
+        _id: viewId, ownerHash: S.hash("own|" + owner), acct: acct || null, title, text, image, hasImage: !!image, hasText: !!text, createdAt: Date.now(), views: 0,
         hidden: false, creatorIpHash: ipHash(req), reports: 0,
       });
       const base = cfg.MAIN_APP_URL || `${req.protocol}://${req.get("host")}`;
@@ -86,8 +89,8 @@ function createApp(store, cfg) {
 
   // ---------- 2) uploader: dashboard ----------
   app.get("/api/me/posts", rlMe, async (req, res) => {
-    const h = ownerHashOf(req); if (!h) return res.json({ ok: true, posts: [], totals: { views: 0, usd: 0 } });
-    const rows = await store.listByOwner(h);
+    const acct = acctOf(req), h = ownerHashOf(req); if (!acct && !h) return res.json({ ok: true, posts: [], totals: { views: 0, usd: 0 } });
+    const rows = acct ? await store.listByAcct(acct) : await store.listByOwner(h);
     const base = cfg.MAIN_APP_URL || `${req.protocol}://${req.get("host")}`;
     let tv = 0;
     const posts = rows.map((p) => { tv += p.views || 0; return {
@@ -96,8 +99,8 @@ function createApp(store, cfg) {
     res.json({ ok: true, posts, totals: { views: tv, usd: money(tv) }, perViewUsd: cfg.PAYOUT_PER_VIEW_USD });
   });
   app.delete("/api/me/posts/:id", rlMe, async (req, res) => {
-    const h = ownerHashOf(req); if (!h || !ID_RE.test(req.params.id)) return res.status(400).json({ ok: false });
-    res.json({ ok: await store.deleteOwned(req.params.id, h) });
+    const acct = acctOf(req), h = ownerHashOf(req); if ((!acct && !h) || !ID_RE.test(req.params.id)) return res.status(400).json({ ok: false });
+    res.json({ ok: acct ? await store.deleteByAcct(req.params.id, acct) : await store.deleteOwned(req.params.id, h) });
   });
 
   // ---------- 3) visitor (called from the main app) ----------
@@ -157,7 +160,10 @@ function createApp(store, cfg) {
       await store.markVerified(tk.k, now);
     }
     let counted = false;
-    if (!s.counted && await shouldCount(p, s) && await store.markCounted(tk.k, now)) { await store.incViews(p._id); counted = true; }
+    if (!s.counted && await shouldCount(p, s) && await store.markCounted(tk.k, now)) {
+      await store.incViews(p._id); counted = true;
+      if (p.acct) { try { await store.incDaily(p.acct, dayKey(now)); } catch (e) { console.error("daily", e); } }
+    }
     const unlock = S.sign({ k: tk.k, t: "u", p: p._id, exp: now + UNLOCK_TTL });
     res.json({ ok: true, counted, unlock, content: {
       title: p.title || "", text: p.text || "", hasImage: !!p.hasImage,
@@ -192,6 +198,8 @@ function createApp(store, cfg) {
     if (!isAdmin(req)) return res.status(403).json({ ok: false });
     res.json({ ok: true, ip: ipOf(req), xff: req.get("x-forwarded-for") || "", trustProxy: cfg.TRUST_PROXY });
   });
+
+  require("./accounts").mount(app, store, cfg, { S, jsonBody, ipOf, ownerHashOf, money });
 
   app.use(express.static(path.join(__dirname, "..", "public"), { maxAge: "5m", index: "index.html" }));
   app.use((req, res) => res.status(404).json({ ok: false, error: "not_found" }));

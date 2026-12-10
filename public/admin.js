@@ -1,0 +1,28 @@
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  try { $("k").value = sessionStorage.getItem("asb_adm") || ""; } catch (e) {}
+  function call(m, p, b) { return fetch(p, { method: m, headers: { "Content-Type": "application/json", "x-admin-key": $("k").value.trim() }, body: b ? JSON.stringify(b) : undefined }).then(function (r) { return r.json().catch(function () { return { ok: false }; }); }); }
+  function el(t, c, x) { var e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }
+  function load() {
+    $("e").textContent = ""; try { sessionStorage.setItem("asb_adm", $("k").value.trim()); } catch (e) {}
+    call("GET", "/api/admin/withdrawals?status=" + encodeURIComponent($("s").value)).then(function (r) {
+      var L = $("list"); L.textContent = "";
+      if (!r || !r.ok) { $("e").textContent = "Key galat hai ya server me dikkat"; return; }
+      if (!r.rows.length) { L.appendChild(el("p", "empty", "Kuch nahi")); return; }
+      r.rows.forEach(function (w) {
+        var c = el("div", "card"); c.style.marginTop = "12px";
+        c.appendChild(el("h3", null, "$" + Number(w.usd).toFixed(2) + " · " + w.method));
+        c.appendChild(el("p", null, w.payId)); c.appendChild(el("p", "mu sm", w.email + " · " + new Date(w.at).toLocaleString("en-IN") + " · " + w.status + (w.note ? " · " + w.note : "")));
+        var row = el("div", "acts"); row.style.display = "flex"; row.style.flexWrap = "wrap"; row.style.gap = "6px";
+        [["approved", "✅ Approve"], ["complete", "💸 Paid (complete)"], ["cancelled", "❌ Cancel"], ["returned", "↩ Return"]].forEach(function (x) {
+          var b = el("button", "btn sm" + (x[0] === "complete" ? " green" : x[0] === "approved" ? "" : " ghost"), x[1]);
+          b.addEventListener("click", function () { var note = x[0] === "cancelled" || x[0] === "returned" ? (prompt("Wajah (user ko dikhegi)", "") || "") : "";
+            b.disabled = true; call("POST", "/api/admin/withdrawals/" + w.id, { status: x[0], note: note }).then(function (o) { b.disabled = false; if (o && o.ok) load(); else alert("Nahi hua"); }); });
+          row.appendChild(b); });
+        c.appendChild(row); L.appendChild(c);
+      });
+    });
+  }
+  $("go").addEventListener("click", load);
+})();

@@ -1,141 +1,351 @@
-"use strict";
+/* ASB Upload — website + creator dashboard (sirf vanilla JS, koi bahar ki file nahi) */
 (function () {
-  var $ = function (id) { return document.getElementById(id); };
-  var CFG = { unlockSeconds: 120, per1000Usd: 5, perViewUsd: 0.005, maxImageKb: 600, maxText: 2000, mainAppUrl: "" };
-  var OWNER_KEY = "asb_owner_id";
-  var imageData = "";
-  var lastLink = "";
-
-  function toast(m) { var t = $("toast"); t.textContent = m; t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(function () { t.classList.remove("show"); }, 2400); }
+  "use strict";
+  var TOK = "asb_up_tok", OWNER_KEY = "asb_owner_id", REF_KEY = "asb_up_ref";
+  var app = document.getElementById("app"), ME = null, CFG = null, PAGE = "dash";
+  /* ---------- helpers ---------- */
+  function h(tag, a) {
+    var e = document.createElement(tag), i, k;
+    if (a) for (k in a) { if (k === "class") e.className = a[k]; else if (k === "on") { for (var ev in a.on) e.addEventListener(ev, a.on[ev]); } else if (k === "text") e.textContent = a[k]; else if (a[k] != null && a[k] !== false) e.setAttribute(k, a[k] === true ? "" : a[k]); }
+    for (i = 2; i < arguments.length; i++) add(e, arguments[i]);
+    return e;
+  }
+  function add(e, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(function (x) { add(e, x); }); return; } e.appendChild(typeof c === "string" || typeof c === "number" ? document.createTextNode(String(c)) : c); }
+  function tok() { try { return localStorage.getItem(TOK) || ""; } catch (e) { return ""; } }
+  function setTok(v) { try { if (v) localStorage.setItem(TOK, v); else localStorage.removeItem(TOK); } catch (e) {} }
   function owner() { try { return localStorage.getItem(OWNER_KEY) || ""; } catch (e) { return ""; } }
-  function setOwner(v) { try { localStorage.setItem(OWNER_KEY, v); } catch (e) {} }
-  function usd(n) { var s = (Math.round(n * 1e6) / 1e6); return "$" + (s >= 1 ? s.toFixed(2) : s.toFixed(s < 0.01 && s > 0 ? 4 : 3)).replace(/(\.\d*?[1-9])0+$/, "$1"); }
-  function mins(sec) { return sec % 60 === 0 ? (sec / 60) + (sec === 60 ? " minute" : " minutes") : sec + " seconds"; }
   function api(method, path, body) {
-    var h = { "Content-Type": "application/json" }; var o = owner(); if (o) h["X-Owner-Id"] = o;
-    return fetch(path, { method: method, headers: h, body: body ? JSON.stringify(body) : undefined })
-      .then(function (r) { return r.json().catch(function () { return { ok: false, error: "server" }; }).then(function (j) { j._status = r.status; return j; }); });
+    var hd = { "Content-Type": "application/json" }, t = tok(), o = owner();
+    if (t) hd.Authorization = "Bearer " + t; if (o) hd["X-Owner-Id"] = o;
+    return fetch(path, { method: method, headers: hd, body: body ? JSON.stringify(body) : undefined, cache: "no-store" })
+      .then(function (r) { return r.json().catch(function () { return { ok: false, error: "server" }; }).then(function (j) { j._st = r.status; if (r.status === 401 && t && path.indexOf("/api/me") === 0) { setTok(""); ME = null; route(); } return j; }); })
+      .catch(function () { return { ok: false, error: "network" }; });
   }
-  var ERR = {
-    agree_required: "Please tick the confirmation box.", empty: "Add a photo or some text.", text_too_long: "Text is too long.",
-    image_too_big: "Photo is too big even after compression. Try another photo.", bad_image: "This photo type is not supported.",
-    too_many_requests: "Too many tries. Please wait a few minutes.", server: "Server problem. Please try again."
-  };
+  var toastT = 0;
+  function toast(m) { var t = document.getElementById("toast"); t.textContent = m; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(function () { t.classList.remove("on"); }, 2600); }
+  function usd(v, d) { v = Number(v || 0); return "$" + v.toFixed(d == null ? 3 : d); }
+  function num(v) { try { return Number(v || 0).toLocaleString("en-IN"); } catch (e) { return String(v || 0); } }
+  function copy(txt, msg) { (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(function () { toast(msg || "Copy ho gaya ✅"); }, function () { window.prompt("Copy karo:", txt); }); }
+  function share(txt, url) { if (navigator.share) navigator.share({ text: txt, url: url }).catch(function () {}); else copy(url); }
+  var ERR = { bad_email: "Sahi email daalo", weak_password: "Password kam se kam 6 akshar", email_taken: "Is email se account pehle se hai — Login karo", wrong_login: "Email ya password galat hai",
+    agree_required: "Rules maanne honge", network: "Internet check karo", server: "Server me dikkat — thodi der baad try karo", too_many_requests: "Bahut zyada try — thodi der ruko",
+    set_payment: "Pehle Withdrawal Settings me payment method daalo", below_min: "Itne kam par withdraw nahi hota", low_balance: "Itna balance nahi hai", too_many_pending: "Pehle wali 2 request abhi pending hain",
+    bad_pay_id: "Payment ID sahi daalo", bad_method: "Method chuno", wrong_password: "Purana password galat hai", banned: "Account band hai — support se baat karo", login_required: "Pehle login karo",
+    image_too_big: "Photo bahut badi hai", bad_image: "Sirf JPG / PNG / WEBP photo", empty: "Kuch likho ya photo lagao", text_too_long: "Text bahut lamba hai", bad_amount: "Amount sahi daalo" };
+  function em(r) { return ERR[r && r.error] || (r && r.error) || "Kuch gadbad hui"; }
+  try { var rf = new URLSearchParams(location.search).get("ref"); if (rf && /^[A-Za-z0-9_-]{6,32}$/.test(rf)) localStorage.setItem(REF_KEY, rf); } catch (e) {}
 
-  /* ---- config ---- */
-  api("GET", "/api/config").then(function (c) {
-    if (!c || !c.ok) return; CFG = c;
-    $("rate1000").textContent = "$" + c.per1000Usd; $("ratePer").textContent = usd(c.perViewUsd); $("stRate").textContent = usd(c.perViewUsd);
-    var m = mins(c.unlockSeconds); $("unlockSec").textContent = m; document.querySelector(".unlockSec2").textContent = m;
-    $("maxText").textContent = c.maxText; $("text").maxLength = c.maxText; $("title").maxLength = c.maxTitle;
-  });
-
-  /* ---- tabs ---- */
-  function tab(which) {
-    $("viewCreate").hidden = which !== "create"; $("viewMine").hidden = which !== "mine";
-    $("tabCreate").classList.toggle("on", which === "create"); $("tabMine").classList.toggle("on", which === "mine");
-    if (which === "mine") loadMine();
+  /* ---------- router ---------- */
+  function route() {
+    var hs = (location.hash || "").replace(/^#\/?/, "");
+    if (!tok()) { if (hs === "login" || hs === "signup") return authPage(hs); return landing(); }
+    if (!ME) { app.textContent = ""; app.appendChild(h("p", { class: "empty" }, "⏳ Loading…")); return api("GET", "/api/me").then(function (r) { if (r && r.ok) { ME = r.me; CFG = r.cfg; ME.money = r.money; route(); } else if (!tok()) route(); else { app.textContent = ""; app.appendChild(h("p", { class: "empty" }, "📶 " + em(r) + " — ", h("button", { class: "btn sm", on: { click: route } }, "Dobara"))); } }); }
+    PAGE = ["dash", "posts", "upload", "withdraw", "ref", "settings", "support"].indexOf(hs) >= 0 ? hs : "dash";
+    shell();
   }
-  $("tabCreate").addEventListener("click", function () { tab("create"); });
-  $("tabMine").addEventListener("click", function () { tab("mine"); });
+  window.addEventListener("hashchange", route);
 
-  /* ---- image compression (also strips EXIF/location because it is re-drawn on a canvas) ---- */
-  function loadBitmap(file) {
-    if (window.createImageBitmap) return createImageBitmap(file).catch(function () { return viaImg(file); });
-    return viaImg(file);
+  /* ---------- landing ---------- */
+  function landing() {
+    app.textContent = "";
+    var dr = h("div", { class: "drawer" }), pane = h("div", { class: "pane" }); dr.appendChild(pane);
+    dr.addEventListener("click", function (e) { if (e.target === dr) dr.classList.remove("on"); });
+    add(pane, [h("div", { class: "logo" }, h("i", null, "▶"), h("b", null, "ASB Upload")), h("p", { class: "mu sm" }, "Upload. Share. Kamao."),
+      linkBtn("🏠 Home", function () { dr.classList.remove("on"); scrollTo(0, 0); }), linkBtn("💰 Kaise kamate hain", function () { dr.classList.remove("on"); go("#feat"); }),
+      linkBtn("❓ FAQ", function () { dr.classList.remove("on"); go("#faq"); }), linkBtn("🔐 Login", function () { location.hash = "#/login"; }), linkBtn("✨ Account banao", function () { location.hash = "#/signup"; })]);
+    var nav = h("header", { class: "nav" }, h("button", { class: "icb", "aria-label": "Menu", on: { click: function () { dr.classList.add("on"); } } }, "☰"),
+      h("a", { class: "logo", href: "#/" }, h("i", null, "▶"), h("b", null, "ASB Upload")), h("span", { class: "sp" }),
+      h("button", { class: "icb round", "aria-label": "Login", on: { click: function () { location.hash = "#/login"; } } }, "👤"));
+    var n1 = h("b", null, "—"), n2 = h("b", null, "—"), n3 = h("b", null, "—"), rateTxt = h("b", null, "$5"), rateTxt2 = h("span", null, "$5");
+    var hero = h("section", { class: "hero", id: "main" },
+      h("span", { class: "pill" }, "⚡ UPLOAD KARO, KAMAO"),
+      h("h1", null, h("span", { class: "p" }, "Upload. "), "Share. ", h("br"), h("span", { class: "p" }, "Kamao.")),
+      h("p", { class: "lead" }, "Photo ya koi baat upload karo, link share karo aur ", h("b", null, "har 1,000 asli views par ", rateTxt), " kamao. Roz ke stats, referral bonus aur 24–48 ghante me payout."),
+      h("div", { class: "cta" }, h("a", { class: "btn", href: "#/signup" }, "Shuru karo →")),
+      h("div", { class: "nums" }, h("div", null, n1, h("small", null, "TOTAL VIEWS")), h("div", null, n2, h("small", null, "TOTAL POSTS")), h("div", null, n3, h("small", null, "CREATORS"))),
+      h("div", { class: "how" }, h("b", null, "Kaise kaam karta hai?"), h("ol", null,
+        h("li", null, "Account banao aur photo / baat upload karo — ek link milega."),
+        h("li", null, "Link WhatsApp, Instagram, Telegram par share karo."),
+        h("li", null, "Log link ASB Rewards app me kholte hain. App me ek kaam karke 2 minute rukte hain — tab 1 asli view ginta hai."),
+        h("li", null, "Kamai dashboard me dikhti hai. Kam se kam ", h("span", { "data-min": "1" }, "$2"), " hote hi withdraw karo — UPI, Paytm, PayPal, Bank."))));
+    var feats = [["👁", "Asli views", "Sirf asli log ginte hain — 2 min app me rukna + ek kaam. Ek IP se din me limited views, fake views nahi."],
+      ["💵", "Har 1000 views par kamai", null], ["👥", "Referral bonus", null], ["⚡", "Payout 24–48 ghante", "UPI, Paytm, PayPal, Bank (IMPS) ya USDT. Request bhejo, team check karke bhejti hai."],
+      ["📊", "Poore stats", "Roz ke views, kamai, mahine ka graph — sab India time me."], ["🛡", "Saaf content", "18+, betting, loan, fraud wali post report hone par hat jaati hai."],
+      ["📱", "Mobile pe aasan", "Phone se photo uthao, likho, upload — 30 second ka kaam."], ["🔗", "Link kabhi bhi", "Apne saare links ek jagah: copy, share, delete."]];
+    var fgrid = h("div", { class: "feat" });
+    var fRate = h("p", null, "Har 1,000 verified views par $5."), fRef = h("p", null, "Dost ko link do — uski kamai ka 5% aapko alag se (dost ka kuch nahi katta).");
+    feats.forEach(function (f, i) { fgrid.appendChild(h("div", { class: "fc" }, h("i", null, f[0]), h("b", null, f[1]), i === 1 ? fRate : i === 2 ? fRef : h("p", null, f[2]))); });
+    var faq = [["ASB Upload kya hai?", "Ye ASB Rewards ka creator section hai. Aap photo ya baat upload karte ho, uska link share karte ho, aur jitne asli log use dekhte hain, utni kamai."],
+      ["View kab ginta hai?", "Link ASB Rewards app me khulta hai. Dekhne wala app me ek kaam karta hai (spin, task, entry…) aur 2 minute rukta hai — tab 1 view. Ek aadmi ka ek post par 24 ghante me ek hi view."],
+      ["Payout kitni der me?", "Withdraw request ke 24–48 ghante me. Pehle Settings me UPI / Paytm / PayPal / Bank ID daalo."],
+      ["Kam se kam kitna withdraw?", null],
+      ["Kya mana hai?", "18+, nafrat, betting / satta, loan app, fraud, kisi aur ki copy. Aisi post hat jaati hai aur account band ho sakta hai."],
+      ["Purane links (bina account ke) ka kya?", "Isi phone / browser se login karo — purane saare links apne aap aapke account me aa jaate hain."]];
+    var fq = h("div", { class: "faq" }), minP = h("p", null, "Abhi $2. Balance itna hote hi Withdraw page se request bhejo.");
+    faq.forEach(function (q) { fq.appendChild(h("details", null, h("summary", null, q[0]), q[1] ? h("p", null, q[1]) : minP)); });
+    add(app, [nav, dr, hero,
+      h("section", { class: "sec", id: "feat" }, h("p", { class: "kick" }, "Kyun ASB Upload"), h("h2", null, "Hamari khoobiyan"), h("p", { class: "sub" }, "Upload, share aur kamai — sab ek jagah."), fgrid),
+      h("section", { class: "sec", id: "faq" }, h("h2", null, "Zaroori sawaal"), h("p", { class: "sub" }, "ASB Upload ke baare me"), fq),
+      h("div", { class: "band" }, h("h2", null, "Kamai shuru karein?"), h("p", null, "Account banao — 1 minute. Pehla link aaj hi share karo."), h("a", { class: "btn", href: "#/signup" }, "Account banao →")),
+      h("footer", { class: "foot" }, h("div", { class: "logo" }, h("i", null, "▶"), h("b", null, "ASB Upload")), h("div", null, "Upload. Share. Kamao."),
+        h("nav", null, h("a", { href: "#/login" }, "Login"), h("a", { href: "#/signup" }, "Account banao"), h("a", { href: "#faq" }, "FAQ")),
+        h("small", null, "© " + new Date().getFullYear() + " ASB Rewards · ASB Upload"))]);
+    fetch("/api/stats").then(function (r) { return r.json(); }).then(function (s) {
+      if (!s || !s.ok) return; n1.textContent = num(s.views) + "+"; n2.textContent = num(s.posts) + "+"; n3.textContent = num(s.creators) + "+";
+      rateTxt.textContent = "$" + s.per1000Usd; rateTxt2.textContent = "$" + s.per1000Usd; fRate.textContent = "Har 1,000 verified views par $" + s.per1000Usd + ". Kamai roz dashboard me.";
+      fRef.textContent = "Dost ko apna link do — uski kamai ka " + s.refPct + "% aapko alag se milta hai (dost ka kuch nahi katta).";
+      minP.textContent = "Abhi $" + s.minWithdrawUsd + ". Balance itna hote hi Withdraw page se request bhejo.";
+      [].forEach.call(document.querySelectorAll("[data-min]"), function (x) { x.textContent = "$" + s.minWithdrawUsd; });
+    }).catch(function () {});
   }
-  function viaImg(file) {
-    return new Promise(function (res, rej) {
-      var u = URL.createObjectURL(file), i = new Image();
-      i.onload = function () { URL.revokeObjectURL(u); res(i); }; i.onerror = function () { URL.revokeObjectURL(u); rej(new Error("img")); }; i.src = u;
+  function linkBtn(t, fn) { var b = h("button", { class: "btn ghost full", on: { click: fn } }, t); b.style.margin = "8px 0 0"; b.style.justifyContent = "flex-start"; return b; }
+  function go(sel) { var e = document.querySelector(sel); if (e) e.scrollIntoView({ behavior: "smooth" }); }
+
+  /* ---------- login / signup ---------- */
+  function authPage(mode) {
+    app.textContent = "";
+    var nav = h("header", { class: "nav" }, h("a", { class: "logo", href: "#/" }, h("i", null, "▶"), h("b", null, "ASB Upload")));
+    var em_ = h("input", { class: "inp", type: "email", autocomplete: "email", placeholder: "aap@gmail.com", id: "em" }),
+      pw = h("input", { class: "inp", type: "password", autocomplete: mode === "signup" ? "new-password" : "current-password", placeholder: "••••••", id: "pw" }),
+      nm = h("input", { class: "inp", type: "text", autocomplete: "nickname", placeholder: "Aapka naam", maxlength: "40", id: "nm" }),
+      err = h("p", { class: "err" }), btn = h("button", { class: "btn full" }, mode === "signup" ? "✨ Account banao" : "🔐 Login");
+    var form = h("form", { class: "card", on: { submit: function (e) { e.preventDefault(); go_(); } } },
+      h("h1", null, mode === "signup" ? "Account banao" : "Wapas swagat hai 👋"), h("p", { class: "mu" }, mode === "signup" ? "1 minute — phir upload karke kamao." : "Apne dashboard me login karo."),
+      h("div", { class: "tabs" }, h("button", { type: "button", class: mode === "login" ? "on" : "", on: { click: function () { location.hash = "#/login"; } } }, "Login"), h("button", { type: "button", class: mode === "signup" ? "on" : "", on: { click: function () { location.hash = "#/signup"; } } }, "Naya account")),
+      mode === "signup" ? [h("label", { class: "f", for: "nm" }, "Naam"), nm] : null,
+      h("label", { class: "f", for: "em" }, "Email"), em_, h("label", { class: "f", for: "pw" }, "Password"), pw,
+      mode === "signup" ? h("p", { class: "agree" }, "Account banakar aap rules maante hain: sirf apna, saaf content — 18+, betting, loan, fraud nahi.") : null,
+      err, btn);
+    btn.style.marginTop = "16px";
+    function go_() {
+      err.textContent = ""; btn.disabled = true;
+      var body = { email: em_.value.trim(), password: pw.value, ownerId: owner() };
+      if (mode === "signup") { body.name = nm.value.trim(); body.agree = true; try { body.ref = localStorage.getItem(REF_KEY) || ""; } catch (e) {} }
+      api("POST", mode === "signup" ? "/api/auth/signup" : "/api/auth/login", body).then(function (r) {
+        btn.disabled = false;
+        if (!r || !r.ok) { err.textContent = em(r); return; }
+        setTok(r.token); ME = null; toast(r.claimed ? "✅ " + r.claimed + " purane link account me jud gaye" : "✅ Swagat hai!"); location.hash = "#/dash"; route();
+      });
+    }
+    add(app, [nav, h("div", { class: "auth", id: "main" }, form, h("p", { class: "center mu sm" }, h("a", { href: "#/" }, "← Home")))]);
+    (mode === "signup" ? nm : em_).focus();
+  }
+
+  /* ---------- dashboard shell ---------- */
+  var NAVS = [["MAIN", [["dash", "◔", "Dashboard"], ["posts", "🎞", "My Posts"], ["upload", "☁", "Upload"]]], ["EARNINGS", [["withdraw", "💸", "Withdraw"], ["ref", "👥", "Referrals"]]], ["ACCOUNT", [["settings", "⚙", "Settings"], ["support", "🎧", "Support"]]]];
+  function shell() {
+    app.textContent = "";
+    var side = h("nav", { class: "side", "aria-label": "Menu" }), menuEl = null;
+    NAVS.forEach(function (g) { side.appendChild(h("h6", null, g[0])); g[1].forEach(function (x) { side.appendChild(h("button", { class: PAGE === x[0] ? "on" : "", on: { click: function () { side.classList.remove("on"); location.hash = "#/" + x[0]; } } }, h("i", null, x[1]), x[2])); }); });
+    var balEl = h("span", null, usd(ME.money.available));
+    var ava = h("button", { class: "ava", "aria-label": "Account menu", on: { click: function (e) { e.stopPropagation(); toggleMenu(); } } }, (ME.name || ME.email || "A").charAt(0).toUpperCase());
+    var top = h("header", { class: "top" }, h("button", { class: "play", "aria-label": "Dashboard", on: { click: function () { location.hash = "#/dash"; } } }, "▶"),
+      h("button", { class: "icb", "aria-label": "Menu", on: { click: function () { side.classList.toggle("on"); } } }, "☰"), h("span", { style: null, class: "sp" }),
+      h("span", { class: "bal" }, "👛 ", balEl), ava);
+    top.querySelector(".sp").style.flex = "1";
+    function toggleMenu() {
+      if (menuEl) { menuEl.remove(); menuEl = null; return; }
+      menuEl = h("div", { class: "menu", role: "menu" }, h("div", { class: "who" }, h("span", { class: "ava" }, (ME.name || "A").charAt(0).toUpperCase()), h("div", null, h("b", null, ME.email), h("small", null, "Member since " + new Date(ME.createdAt).toLocaleDateString("en-IN", { month: "short", year: "numeric" })))),
+        h("button", { on: { click: function () { closeM(); location.hash = "#/settings"; } } }, "👤 Profile"), h("button", { on: { click: function () { closeM(); location.hash = "#/settings"; setTimeout(function () { go("#pwbox"); }, 100); } } }, "🔒 Change Password"),
+        h("button", { on: { click: function () { closeM(); location.hash = "#/withdraw"; } } }, "👛 Withdraw"), h("hr"),
+        h("button", { class: "out", on: { click: function () { setTok(""); ME = null; location.hash = "#/"; route(); } } }, "↪ Log out"));
+      top.appendChild(menuEl);
+    }
+    function closeM() { if (menuEl) { menuEl.remove(); menuEl = null; } }
+    document.addEventListener("click", function (e) { if (menuEl && !menuEl.contains(e.target)) closeM(); });
+    var main = h("main", { class: "pg", id: "main" });
+    add(app, [top, h("div", { class: "shell" }, side, main), h("button", { class: "fab", "aria-label": "Upload", on: { click: function () { location.hash = "#/upload"; } } }, "+")]);
+    var pages = { dash: pDash, posts: pPosts, upload: pUpload, withdraw: pWithdraw, ref: pRef, settings: pSettings, support: pSupport };
+    pages[PAGE](main, function (m) { if (m) { ME.money = m; balEl.textContent = usd(m.available); } });
+  }
+
+  /* ---------- 1) dashboard ---------- */
+  function pDash(main, setMoney) {
+    var mon = (new Date(Date.now() + 330 * 60000)).toISOString().slice(0, 7);
+    var tb = h("b", null, "$0.000"), tv = h("small", null, "0 paid views"), ex = h("b", null, "~$0.000");
+    var sel = h("select", { class: "inp", "aria-label": "Month" }); sel.appendChild(h("option", { value: mon }, monName(mon)));
+    var sv = h("b", null, "0"), se = h("b", null, "$0.000"), sr = h("b", null, "$0.000"), sc = h("b", null, "$0.000");
+    var cv = h("canvas", { class: "chart" }), tbody = h("tbody");
+    add(main, [
+      h("div", { class: "box today" }, h("small", null, "TODAY SO FAR"), tb, tv), h("div", { class: "box exp", style: null }, h("small", { class: "mu" }, "EXPECTED TODAY"), ex, h("small", { class: "mu" }, "Pichhle 7 din ke hisaab se andaza.")),
+      h("div", { class: "box mon" }, h("span", null, "📅"), sel),
+      h("div", { class: "grid2" },
+        stat("👁", "#1d2b55", "#60a5fa", sv, "Total Views"), stat("$", "#2a1d55", "#a78bfa", se, "Total Earnings"),
+        stat("👥", "#123524", "#4ade80", sr, "Referral Earnings"), stat("📈", "#3a2a12", "#f5b81c", sc, "Per 1000 views", "ACTIVE")),
+      h("div", { class: "box" }, h("h3", null, "📊 Statistics"), cv, h("p", { class: "tz" }, "🕑 Data India time (Asia/Kolkata) me"),
+        h("div", { class: "scrollx" }, h("table", { class: "tbl" }, h("thead", null, h("tr", null, h("th", null, "DATE"), h("th", null, "VIEWS"), h("th", null, "EARNINGS"))), tbody)))]);
+    [].forEach.call(main.children, function (c, i) { if (i < 3) c.style.marginBottom = "14px"; });
+    main.querySelector(".grid2").style.marginBottom = "14px";
+    function load(m) {
+      api("GET", "/api/me/stats?month=" + encodeURIComponent(m)).then(function (r) {
+        if (!r || !r.ok) { toast(em(r)); return; }
+        setMoney(r.money);
+        tb.textContent = usd(r.today.usd); tv.textContent = num(r.today.views) + " paid views"; ex.textContent = "~" + usd(r.expected);
+        sv.textContent = num(r.money.views); se.textContent = usd(r.money.earned); sr.textContent = usd(r.money.refEarned); sc.textContent = "$" + Number(r.per1000Usd).toFixed(2);
+        sel.textContent = ""; r.months.forEach(function (x) { sel.appendChild(h("option", { value: x, selected: x === r.month }, monName(x))); });
+        var todayK = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10); tbody.textContent = ""; r.days.filter(function (d) { return d.day <= todayK; }).reverse().forEach(function (d) { tbody.appendChild(h("tr", null, h("td", null, d.day), h("td", { class: "v" }, num(d.views)), h("td", null, usd(d.usd)))); });
+        chart(cv, r.days);
+      });
+    }
+    sel.addEventListener("change", function () { load(sel.value); });
+    load(mon);
+  }
+  function stat(ic, bg, fg, valEl, label, tag) { var i = h("div", { class: "ic" }, ic); i.style.background = bg; i.style.color = fg; return h("div", { class: "box stat" }, i, tag ? h("span", { class: "tag" }, "↑ " + tag) : null, valEl, h("small", null, label)); }
+  function monName(m) { var d = new Date(m + "-01T00:00:00Z"); return d.toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" }); }
+  function chart(cv, days) {
+    var dpr = Math.min(2, window.devicePixelRatio || 1), W = cv.clientWidth || 320, H = cv.clientHeight || 280; cv.width = W * dpr; cv.height = H * dpr;
+    var x = cv.getContext("2d"); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H);
+    var mx = Math.max(1, Math.max.apply(null, days.map(function (d) { return d.views; }))), L = 44, R = 12, T = 16, B = 34, n = days.length;
+    x.font = "12px system-ui,sans-serif"; x.fillStyle = "#9d99c9"; x.strokeStyle = "rgba(255,255,255,.07)"; x.lineWidth = 1;
+    for (var g = 0; g <= 4; g++) { var gy = T + (H - T - B) * g / 4, val = mx * (1 - g / 4); x.beginPath(); x.moveTo(L, gy); x.lineTo(W - R, gy); x.stroke(); x.textAlign = "right"; x.fillText(val >= 10 ? Math.round(val) : val.toFixed(1), L - 8, gy + 4); }
+    function px(i) { return L + (W - L - R) * (n > 1 ? i / (n - 1) : 0.5); } function py(v) { return T + (H - T - B) * (1 - v / mx); }
+    x.textAlign = "center"; [0, Math.floor(n / 2), n - 1].forEach(function (i) { if (days[i]) x.fillText(days[i].day.slice(5), px(i), H - 10); });
+    var gr = x.createLinearGradient(0, T, 0, H - B); gr.addColorStop(0, "rgba(124,77,255,.35)"); gr.addColorStop(1, "rgba(124,77,255,0)");
+    x.beginPath(); days.forEach(function (d, i) { if (i) x.lineTo(px(i), py(d.views)); else x.moveTo(px(i), py(d.views)); }); x.lineTo(px(n - 1), H - B); x.lineTo(px(0), H - B); x.closePath(); x.fillStyle = gr; x.fill();
+    x.beginPath(); days.forEach(function (d, i) { if (i) x.lineTo(px(i), py(d.views)); else x.moveTo(px(i), py(d.views)); }); x.strokeStyle = "#7c4dff"; x.lineWidth = 3; x.lineJoin = "round"; x.stroke();
+    x.fillStyle = "#7c4dff"; days.forEach(function (d, i) { x.beginPath(); x.arc(px(i), py(d.views), 3.5, 0, 7); x.fill(); });
+  }
+
+  /* ---------- 2) my posts ---------- */
+  function pPosts(main) {
+    var list = h("div", { class: "box" }, h("p", { class: "empty" }, "⏳ …"));
+    add(main, [h("h2", null, "🎞 My Posts"), list]);
+    api("GET", "/api/me/posts").then(function (r) {
+      list.textContent = "";
+      if (!r || !r.ok) { list.appendChild(h("p", { class: "empty" }, em(r))); return; }
+      if (!r.posts.length) { list.appendChild(h("div", { class: "empty" }, h("p", null, "Abhi koi post nahi."), h("a", { class: "btn", href: "#/upload" }, "☁ Pehli post upload karo"))); return; }
+      list.appendChild(h("p", { class: "mu sm" }, "Kul " + num(r.totals.views) + " views · " + usd(r.totals.usd)));
+      r.posts.forEach(function (p) {
+        var row = h("div", { class: "post" }, h("div", { class: "t" }, h("b", null, (p.hidden ? "🚫 " : "") + (p.title || "(bina title)")), h("small", { class: "mu" }, new Date(p.createdAt).toLocaleDateString("en-IN") + " · 👁 " + num(p.views) + " · " + usd(p.usd) + (p.hidden ? " · report hone se chhupi" : "")),
+          h("div", { class: "acts" }, h("button", { class: "btn sm", on: { click: function () { copy(p.link, "🔗 Link copy ho gaya"); } } }, "🔗 Copy"),
+            h("button", { class: "btn sm ghost", on: { click: function () { share((p.title || "Ye dekho") + " 👇", p.link); } } }, "📤 Share"),
+            h("button", { class: "btn sm ghost", on: { click: function (e) { if (!confirm("Ye post delete karein? Link band ho jayega.")) return; var b = e.currentTarget; b.disabled = true; api("DELETE", "/api/me/posts/" + p.viewId).then(function (x) { if (x && x.ok) { row.remove(); toast("🗑 Delete ho gaya"); } else { b.disabled = false; toast(em(x)); } }); } } }, "🗑"))));
+        list.appendChild(row);
+      });
     });
   }
+
+  /* ---------- 3) upload ---------- */
+  function pUpload(main) {
+    var ti = h("input", { class: "inp", maxlength: "80", placeholder: "Jaise: Aaj ka Free Fire trick 🔥", id: "ti" }), tx = h("textarea", { class: "inp", maxlength: "2000", placeholder: "Kuch likho… (link bhi daal sakte ho)", id: "tx" });
+    var fi = h("input", { type: "file", accept: "image/*", class: "inp", id: "fi" }), info = h("small", { class: "mu" }), prev = h("img", { class: "prev", alt: "" }); prev.hidden = true;
+    var err = h("p", { class: "err" }), btn = h("button", { class: "btn full" }, "☁ Upload karo · link lo"), out = h("div"), img = null;
+    btn.style.marginTop = "14px";
+    fi.addEventListener("change", function () {
+      var f = fi.files && fi.files[0]; img = null; prev.hidden = true; if (!f) return;
+      if (!/^image\//.test(f.type)) { info.textContent = "Sirf photo chalegi"; fi.value = ""; return; }
+      info.textContent = "⏳ Photo chhoti ki ja rahi hai…";
+      compress(f).then(function (r) { img = r.dataUrl; prev.src = img; prev.hidden = false; info.textContent = "✅ Ready · " + Math.round(r.size / 1024) + " KB"; }, function () { info.textContent = "Photo bahut badi hai — doosri chuno"; fi.value = ""; });
+    });
+    btn.addEventListener("click", function () {
+      err.textContent = ""; if (!tx.value.trim() && !img) { err.textContent = "Kuch likho ya photo lagao"; return; }
+      btn.disabled = true; btn.textContent = "⏳ Upload ho raha hai…";
+      api("POST", "/api/posts", { title: ti.value.trim(), text: tx.value, image: img, agree: true }).then(function (r) {
+        btn.disabled = false; btn.textContent = "☁ Upload karo · link lo";
+        if (!r || !r.ok) { err.textContent = em(r); return; }
+        try { if (r.ownerId && !owner()) localStorage.setItem(OWNER_KEY, r.ownerId); } catch (e) {}
+        ti.value = ""; tx.value = ""; fi.value = ""; img = null; prev.hidden = true; info.textContent = "";
+        var li = h("input", { class: "inp", readonly: true, value: r.link });
+        out.textContent = ""; add(out, h("div", { class: "box" }, h("h3", null, "🎉 Link taiyaar!"), h("p", { class: "mu sm" }, "Ise share karo — har asli view par kamai."),
+          h("div", { class: "linkbox" }, li, h("button", { class: "btn sm", on: { click: function () { copy(r.link, "🔗 Copy ho gaya"); } } }, "Copy")),
+          h("div", { class: "acts" }, h("button", { class: "btn sm green", on: { click: function () { share("Ye dekho 👇", r.link); } } }, "📤 Share"), h("a", { class: "btn sm ghost", href: "#/posts" }, "🎞 My Posts"))));
+        out.firstChild.style.marginTop = "14px"; out.querySelector(".acts").style.marginTop = "10px";
+      });
+    });
+    add(main, [h("h2", null, "☁ Upload"), h("div", { class: "box" }, h("label", { class: "f", for: "ti" }, "Title"), ti, h("label", { class: "f", for: "tx" }, "Baat / description"), tx,
+      h("label", { class: "f", for: "fi" }, "Photo (optional)"), fi, info, prev,
+      h("p", { class: "mu sm" }, "Upload karke aap maante ho ki content aapka hai — 18+, betting, loan, fraud mana hai."), err, btn), out]);
+  }
+  function loadBitmap(file) { return new Promise(function (res, rej) { var u = URL.createObjectURL(file), i = new Image(); i.onload = function () { URL.revokeObjectURL(u); res(i); }; i.onerror = function () { URL.revokeObjectURL(u); rej(new Error("img")); }; i.src = u; }); }
   function toBlob(cv, q) { return new Promise(function (r) { cv.toBlob(r, "image/jpeg", q); }); }
   function blobToDataUrl(b) { return new Promise(function (r) { var f = new FileReader(); f.onload = function () { r(f.result); }; f.readAsDataURL(b); }); }
-  async function compress(file) {
-    var bmp = await loadBitmap(file), w0 = bmp.width, h0 = bmp.height;
-    var target = Math.min(CFG.maxImageKb, 450) * 1024, maxSide = 1280, q = 0.74, blob = null;
-    for (var i = 0; i < 8; i++) {
-      var sc = Math.min(1, maxSide / Math.max(w0, h0)), cv = document.createElement("canvas");
-      cv.width = Math.max(1, Math.round(w0 * sc)); cv.height = Math.max(1, Math.round(h0 * sc));
-      var cx = cv.getContext("2d"); cx.fillStyle = "#fff"; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(bmp, 0, 0, cv.width, cv.height);
-      blob = await toBlob(cv, q);
-      if (blob && blob.size <= target) break;
-      q -= 0.1; if (q < 0.42) { q = 0.7; maxSide = Math.round(maxSide * 0.78); }
-    }
-    if (!blob || blob.size > CFG.maxImageKb * 1024) throw new Error("big");
-    return { dataUrl: await blobToDataUrl(blob), size: blob.size };
-  }
-  $("file").addEventListener("change", async function () {
-    var f = this.files && this.files[0]; if (!f) return;
-    if (!/^image\//.test(f.type)) { toast("Please choose an image file."); this.value = ""; return; }
-    $("imgInfo").textContent = "Compressing…"; $("preview").hidden = false;
-    try {
-      var r = await compress(f); imageData = r.dataUrl; $("prevImg").src = imageData;
-      $("imgInfo").textContent = "Ready · " + Math.round(r.size / 1024) + " KB";
-    } catch (e) { imageData = ""; $("preview").hidden = true; toast("Could not use this photo. Try another."); }
-  });
-  $("rmImg").addEventListener("click", function () { imageData = ""; $("file").value = ""; $("preview").hidden = true; });
-  $("text").addEventListener("input", function () { $("cnt").textContent = this.value.length; });
-
-  /* ---- create ---- */
-  $("form").addEventListener("submit", async function (e) {
-    e.preventDefault(); var err = $("err"); err.hidden = true;
-    var text = $("text").value.trim();
-    if (!imageData && !text) { err.textContent = ERR.empty; err.hidden = false; return; }
-    if (!$("agree").checked) { err.textContent = ERR.agree_required; err.hidden = false; return; }
-    var btn = $("go"); btn.disabled = true; btn.textContent = "Creating…";
-    var r = await api("POST", "/api/posts", { title: $("title").value.trim(), text: text, image: imageData || undefined, agree: true }).catch(function () { return { ok: false, error: "server" }; });
-    btn.disabled = false; btn.textContent = "Create Link";
-    if (!r.ok) { err.textContent = ERR[r.error] || ERR.server; err.hidden = false; return; }
-    setOwner(r.ownerId); lastLink = r.link; $("linkOut").value = r.link;
-    var msg = encodeURIComponent("Open this: " + r.link);
-    $("shWa").href = "https://wa.me/?text=" + msg; $("shTg").href = "https://t.me/share/url?url=" + encodeURIComponent(r.link) + "&text=" + encodeURIComponent("Open this");
-    $("share").hidden = !navigator.share;
-    $("form").hidden = true; $("result").hidden = false; $("result").scrollIntoView({ behavior: "smooth" });
-    if (!r.mainAppConfigured) toast("Admin: set MAIN_APP_URL so links open your main app.");
-  });
-  function copy(text, ok) {
-    var done = function () { toast(ok); };
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
-    function fallback() { var t = document.createElement("textarea"); t.value = text; document.body.appendChild(t); t.select(); try { document.execCommand("copy"); done(); } catch (e) { toast("Long-press to copy"); } t.remove(); }
-  }
-  $("copy").addEventListener("click", function () { copy(lastLink, "Link copied ✅"); });
-  $("linkOut").addEventListener("focus", function () { this.select(); });
-  $("share").addEventListener("click", function () { if (navigator.share) navigator.share({ title: "ASB", url: lastLink }).catch(function () {}); });
-  $("again").addEventListener("click", function () {
-    $("form").reset(); imageData = ""; $("preview").hidden = true; $("cnt").textContent = "0"; $("form").hidden = false; $("result").hidden = true;
-  });
-
-  /* ---- dashboard ---- */
-  function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
-  async function loadMine() {
-    $("keyOut").value = owner();
-    var r = await api("GET", "/api/me/posts").catch(function () { return null; });
-    if (!r || !r.ok) { toast("Could not load. Try again."); return; }
-    $("stViews").textContent = r.totals.views.toLocaleString(); $("stUsd").textContent = usd(r.totals.usd);
-    var box = $("list"); box.textContent = ""; $("empty").hidden = r.posts.length > 0;
-    r.posts.forEach(function (p) {
-      var c = el("div", "card item"), h = el("h3", null, p.title || (p.hasImage ? "Photo post" : "Text post"));
-      if (p.hidden) h.appendChild(el("span", "badge", "Hidden"));
-      c.appendChild(h); c.appendChild(el("div", "meta", new Date(p.createdAt).toLocaleDateString()));
-      var n = el("div", "nums"), a = el("div"), b = el("div");
-      a.appendChild(document.createTextNode("Views ")); a.appendChild(el("b", null, String(p.views)));
-      b.appendChild(document.createTextNode("Est. ")); b.appendChild(el("b", null, usd(p.usd))); n.appendChild(a); n.appendChild(b); c.appendChild(n);
-      var row = el("div", "row"), cp = el("button", "ghost", "Copy link"), dl = el("button", "ghost", "Delete");
-      cp.type = dl.type = "button";
-      cp.addEventListener("click", function () { copy(p.link, "Link copied ✅"); });
-      dl.addEventListener("click", async function () {
-        if (!confirm("Delete this link? Views and earnings of this post will be lost.")) return;
-        var d = await api("DELETE", "/api/me/posts/" + encodeURIComponent(p.viewId)); if (d.ok) { toast("Deleted"); loadMine(); } else toast("Could not delete");
-      });
-      row.appendChild(cp); row.appendChild(dl); c.appendChild(row); box.appendChild(c);
+  function compress(file) {
+    return loadBitmap(file).then(function (bmp) {
+      var w0 = bmp.width, h0 = bmp.height, target = 450 * 1024, maxSide = 1280, q = 0.74, i = 0;
+      function attempt() {
+        var sc = Math.min(1, maxSide / Math.max(w0, h0)), cv = document.createElement("canvas"); cv.width = Math.max(1, Math.round(w0 * sc)); cv.height = Math.max(1, Math.round(h0 * sc));
+        var cx = cv.getContext("2d"); cx.fillStyle = "#fff"; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(bmp, 0, 0, cv.width, cv.height);
+        return toBlob(cv, q).then(function (blob) {
+          if ((blob && blob.size <= target) || ++i >= 8) { if (!blob || blob.size > 600 * 1024) throw new Error("big"); return blobToDataUrl(blob).then(function (d) { return { dataUrl: d, size: blob.size }; }); }
+          q -= 0.1; if (q < 0.42) { q = 0.7; maxSide = Math.round(maxSide * 0.78); } return attempt();
+        });
+      }
+      return attempt();
     });
   }
-  $("keyCopy").addEventListener("click", function () { if (owner()) copy(owner(), "Key copied ✅"); else toast("Create a link first"); });
-  $("keyUse").addEventListener("click", function () {
-    var v = $("keyIn").value.trim().toLowerCase();
-    if (!/^[a-f0-9]{48}$/.test(v)) { toast("That key does not look right"); return; }
-    setOwner(v); $("keyIn").value = ""; toast("Key saved"); loadMine();
-  });
+
+  /* ---------- 4) withdraw ---------- */
+  function pWithdraw(main, setMoney) {
+    var av = h("b", null, "…"), pe = h("b", null, "…"), dn = h("b", null, "…"), payTxt = h("p", { class: "mu sm" }), amt = h("input", { class: "inp", type: "number", min: "0", step: "0.01", placeholder: "Amount ($)", id: "amt" });
+    var err = h("p", { class: "err" }), reqB = h("button", { class: "btn full" }, "→ Request Withdrawal"), hist = h("div", { class: "scrollx" }), minT = h("small", { class: "mu" });
+    reqB.style.marginTop = "12px";
+    add(main, [h("h2", null, "💸 Withdraw"),
+      h("div", { class: "wcards" }, wcard("👛", "#2a1d55", av, "Available Balance", "ready", "● READY"), wcard("🕑", "#3a2a12", pe, "Pending Withdrawn", "proc", "⏳ PROCESSING"), wcard("✔", "#12352a", dn, "Total Withdrawn", "done", "✓ COMPLETE")),
+      h("div", { class: "box center" }, h("div", { class: "bigic" }, "💵"), h("h3", null, "Request Withdrawal"), h("p", { class: "mu" }, "Apni kamai apne payment account me nikalo"), payTxt, h("label", { class: "f", for: "amt" }, "Amount (USD)"), amt, minT, err, reqB,
+        h("button", { class: "btn ghost full", on: { click: function () { location.hash = "#/settings"; } } }, "⚙ Withdrawal Settings")),
+      h("div", { class: "box" }, h("h3", null, "🕑 Processing time"), h("p", { class: "mu" }, "Request ke 24–48 ghante me payment. Chhutti ke din thoda zyada lag sakta hai.")),
+      h("div", { class: "box" }, h("div", { class: "bigic" }, "↺"), h("h3", { class: "center" }, "Transaction History"), h("p", { class: "mu center" }, "Aapki saari withdrawal requests aur unka status"), hist,
+        h("div", { class: "legend" }, legend("#22c55e", "Approved", "manzoor — payment bheja ja raha hai"), legend("#f5b81c", "Pending", "request check ho rahi hai"), legend("#3b82f6", "Complete", "payment pahunch gaya"),
+          legend("#f87171", "Cancelled", "request radd"), legend("#a78bfa", "Returned", "paisa wapas balance me")))]);
+    main.querySelector(".wcards").style.marginBottom = "14px"; [].forEach.call(main.querySelectorAll(".box"), function (b) { b.style.marginBottom = "14px"; });
+    main.querySelectorAll(".btn.ghost")[0].style.marginTop = "10px";
+    function load() {
+      api("GET", "/api/me/withdrawals").then(function (r) {
+        if (!r || !r.ok) { toast(em(r)); return; }
+        setMoney(r.money); av.textContent = usd(r.money.available); pe.textContent = usd(r.money.pending); dn.textContent = usd(r.money.withdrawn);
+        minT.textContent = "Kam se kam $" + r.min + " · aapke paas " + usd(r.money.available);
+        payTxt.textContent = r.pay ? ("Payment: " + (r.methods[r.pay.method] || r.pay.method) + " · " + r.pay.id) : "⚠️ Pehle Withdrawal Settings me payment method daalo";
+        hist.textContent = "";
+        if (!r.rows.length) { hist.appendChild(h("p", { class: "empty" }, "Abhi koi request nahi")); return; }
+        var tb = h("tbody"); r.rows.forEach(function (w) { tb.appendChild(h("tr", null, h("td", null, w.id.slice(0, 6)), h("td", null, new Date(w.at).toLocaleDateString("en-IN")), h("td", null, h("span", { class: "badge b-" + w.status }, w.status)), h("td", { class: "v" }, usd(w.usd, 2)), h("td", { class: "mu" }, w.method))); });
+        hist.appendChild(h("table", { class: "tbl" }, h("thead", null, h("tr", null, h("th", null, "ID"), h("th", null, "DATE"), h("th", null, "STATUS"), h("th", null, "AMOUNT"), h("th", null, "METHOD"))), tb));
+      });
+    }
+    reqB.addEventListener("click", function () {
+      err.textContent = ""; var v = Number(amt.value); if (!(v > 0)) { err.textContent = "Amount daalo"; return; }
+      reqB.disabled = true; api("POST", "/api/me/withdrawals", { usd: v }).then(function (r) { reqB.disabled = false; if (!r || !r.ok) { err.textContent = em(r) + (r && r.min ? " (min $" + r.min + ")" : ""); return; } amt.value = ""; toast("✅ Request bhej di — 24–48 ghante me payment"); load(); });
+    });
+    load();
+  }
+  function wcard(ic, bg, valEl, label, cls, tagTxt) { var i = h("div", { class: "ic" }, ic); i.style.width = "60px"; i.style.height = "60px"; i.style.borderRadius = "16px"; i.style.display = "grid"; i.style.placeItems = "center"; i.style.fontSize = "1.5rem"; i.style.background = bg;
+    return h("div", { class: "box wc" }, i, h("span", { class: "st " + cls }, tagTxt), valEl, h("small", { class: "mu" }, label)); }
+  function legend(col, a, b) { var d = h("span", { class: "dot" }); d.style.background = col; return h("div", null, d, h("b", null, a), h("span", { class: "mu" }, "— " + b)); }
+
+  /* ---------- 5) referrals ---------- */
+  function pRef(main) {
+    var box = h("div", { class: "box" }, h("p", { class: "empty" }, "⏳ …")); add(main, [h("h2", null, "👥 Referrals"), box]);
+    api("GET", "/api/me/referrals").then(function (r) {
+      box.textContent = ""; if (!r || !r.ok) { box.appendChild(h("p", { class: "empty" }, em(r))); return; }
+      var link = location.origin + "/?ref=" + r.code, li = h("input", { class: "inp", readonly: true, value: link });
+      add(box, [h("h3", null, "Dost bulao, " + r.pct + "% kamao"), h("p", { class: "mu" }, "Dost aapke link se account banaye — uski kamai ka " + r.pct + "% aapko alag se milega. Dost ka kuch nahi katta."),
+        h("div", { class: "linkbox" }, li, h("button", { class: "btn sm", on: { click: function () { copy(link, "🔗 Copy ho gaya"); } } }, "Copy")),
+        h("div", { class: "grid2" }, stat("👥", "#123524", "#4ade80", h("b", null, num(r.count)), "Dost judhe"), stat("$", "#2a1d55", "#a78bfa", h("b", null, usd(r.earned)), "Referral kamai"))]);
+      box.querySelector(".grid2").style.marginTop = "14px";
+      if (r.list.length) { var ul = h("div"); r.list.forEach(function (x) { ul.appendChild(h("div", { class: "post" }, h("div", { class: "t" }, h("b", null, x.name), h("small", { class: "mu" }, "Juda: " + new Date(x.at).toLocaleDateString("en-IN"))))); }); box.appendChild(ul); }
+      box.appendChild(h("button", { class: "btn green full", on: { click: function () { share("ASB Upload par photo / baat daalo aur views se kamao 💸", link); } } }, "📤 Link share karo")).style.marginTop = "14px";
+    });
+  }
+
+  /* ---------- 6) settings ---------- */
+  function pSettings(main) {
+    var nm = h("input", { class: "inp", value: ME.name || "", maxlength: "40", id: "snm" }), ms = h("select", { class: "inp", id: "pm" }), pid = h("input", { class: "inp", placeholder: "UPI ID / number / email", maxlength: "120", id: "pid", value: (ME.pay && ME.pay.id) || "" });
+    var methods = (CFG && CFG.methods) || { upi: "UPI", paytm: "Paytm", paypal: "PayPal", bank: "Bank (IMPS)", usdt: "USDT (TRC20)" };
+    ms.appendChild(h("option", { value: "" }, "— Method chuno —")); Object.keys(methods).forEach(function (k) { ms.appendChild(h("option", { value: k, selected: !!(ME.pay && ME.pay.method === k) }, methods[k])); });
+    var e1 = h("p", { class: "err" }), sb = h("button", { class: "btn full" }, "💾 Save");
+    var op = h("input", { class: "inp", type: "password", autocomplete: "current-password", id: "op" }), np = h("input", { class: "inp", type: "password", autocomplete: "new-password", id: "np" }), e2 = h("p", { class: "err" }), pb = h("button", { class: "btn full" }, "🔒 Password badlo");
+    sb.addEventListener("click", function () { e1.textContent = ""; var body = { name: nm.value }; if (ms.value) body.pay = { method: ms.value, id: pid.value };
+      sb.disabled = true; api("POST", "/api/me/profile", body).then(function (r) { sb.disabled = false; if (!r || !r.ok) { e1.textContent = em(r); return; } ME.name = r.me.name; ME.pay = r.me.pay; toast("✅ Save ho gaya"); }); });
+    pb.addEventListener("click", function () { e2.textContent = ""; pb.disabled = true; api("POST", "/api/me/password", { old: op.value, password: np.value }).then(function (r) { pb.disabled = false; if (!r || !r.ok) { e2.textContent = em(r); return; } op.value = np.value = ""; toast("✅ Password badal gaya"); }); });
+    add(main, [h("h2", null, "⚙ Settings"),
+      h("div", { class: "box" }, h("h3", null, "👤 Profile & payment"), h("label", { class: "f", for: "snm" }, "Naam"), nm, h("label", { class: "f", for: "pm" }, "Payment method"), ms, h("label", { class: "f", for: "pid" }, "Payment ID"), pid, e1, sb),
+      h("div", { class: "box", id: "pwbox" }, h("h3", null, "🔒 Change Password"), h("label", { class: "f", for: "op" }, "Purana password"), op, h("label", { class: "f", for: "np" }, "Naya password (6+)"), np, e2, pb),
+      h("button", { class: "btn ghost full", on: { click: function () { setTok(""); ME = null; location.hash = "#/"; route(); } } }, "↪ Log out")]);
+    [].forEach.call(main.querySelectorAll(".box"), function (b) { b.style.marginBottom = "14px"; }); sb.style.marginTop = pb.style.marginTop = "12px";
+  }
+  function pSupport(main) {
+    var url = (CFG && CFG.support) || "https://t.me/ASBFreeCodesBot";
+    add(main, [h("h2", null, "🎧 Support"), h("div", { class: "box" }, h("p", null, "Koi dikkat? Payment, post, account — hume Telegram par likho."), h("a", { class: "btn", href: url, target: "_blank", rel: "noopener" }, "✈️ Telegram par baat karo"))]);
+  }
+
+  route();
 })();

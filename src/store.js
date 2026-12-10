@@ -2,13 +2,20 @@
 /* Two stores with the same async API:
    - MongoStore  (production, MONGODB_URI set)
    - MemoryStore (local dev / tests; data is lost on restart)
-   posts:    { _id, ownerHash, title, text, image:{mime,data}|null, createdAt, views, hidden, creatorIpHash, reports }
-   sessions: { _id:"<viewId>:<vid>", viewId, vid, ipHash, startedAt, lastBeat, active, verifiedAt, counted, countedAt }          */
+   posts:       { _id, ownerHash, acct, title, text, image:{mime,data}|null, createdAt, views, hidden, creatorIpHash, reports }
+   sessions:    { _id:"<viewId>:<vid>", viewId, vid, ipHash, startedAt, lastBeat, active, verifiedAt, counted, countedAt }
+   accounts:    { _id, email, name, pw:{s,h}, createdAt, refBy, pay:{method,id}, banned }
+   daily:       { _id:"<acct>:<YYYY-MM-DD>", acct, day, views }
+   withdrawals: { _id, acct, email, usd, method, payId, status: pending|approved|complete|cancelled|returned, at, doneAt, note }   */
 
 const DAY = 86400000;
+const PAID = ["pending", "approved", "complete"];      // ye balance se kat chuke hain
 
 class MemoryStore {
-  constructor() { this.posts = new Map(); this.sessions = new Map(); this.reports = new Map(); this.kind = "memory"; }
+  constructor() {
+    this.posts = new Map(); this.sessions = new Map(); this.reports = new Map(); this.kind = "memory";
+    this.accounts = new Map(); this.daily = new Map(); this.wd = new Map();
+  }
   async init() {}
   async createPost(p) { this.posts.set(p._id, { ...p }); }
   async getPost(id, withImage = false) {
@@ -19,7 +26,13 @@ class MemoryStore {
     return [...this.posts.values()].filter((p) => p.ownerHash === h).sort((a, b) => b.createdAt - a.createdAt)
       .map((p) => { const c = { ...p }; delete c.image; c.hasImage = !!p.image; return c; });
   }
+  async listByAcct(a) {
+    return [...this.posts.values()].filter((p) => p.acct === a).sort((x, y) => y.createdAt - x.createdAt)
+      .map((p) => { const c = { ...p }; delete c.image; c.hasImage = !!p.image; return c; });
+  }
+  async claimOwner(h, a) { let n = 0; for (const p of this.posts.values()) if (p.ownerHash === h && !p.acct) { p.acct = a; n++; } return n; }
   async deleteOwned(id, h) { const p = this.posts.get(id); if (!p || p.ownerHash !== h) return false; this.posts.delete(id); return true; }
+  async deleteByAcct(id, a) { const p = this.posts.get(id); if (!p || p.acct !== a) return false; this.posts.delete(id); return true; }
   async setHidden(id, hidden) { const p = this.posts.get(id); if (!p) return false; p.hidden = !!hidden; return true; }
   async incViews(id) { const p = this.posts.get(id); if (p) p.views = (p.views || 0) + 1; }
   async getSession(key) { const s = this.sessions.get(key); return s ? { ...s } : null; }
@@ -39,6 +52,35 @@ class MemoryStore {
   async addReport(viewId, ipHash, reason) {
     const k = viewId; const m = this.reports.get(k) || new Map(); m.set(ipHash, String(reason || "").slice(0, 200)); this.reports.set(k, m); return m.size;
   }
+  // ---- accounts
+  async createAccount(doc) {
+    for (const a of this.accounts.values()) if (a.email === doc.email) { const e = new Error("dup"); e.code = 11000; throw e; }
+    this.accounts.set(doc._id, { ...doc }); return { ...doc };
+  }
+  async getAccount(id) { const a = this.accounts.get(id); return a ? { ...a } : null; }
+  async getAccountByEmail(email) { for (const a of this.accounts.values()) if (a.email === email) return { ...a }; return null; }
+  async updateAccount(id, set) { const a = this.accounts.get(id); if (!a) return false; Object.assign(a, set); return true; }
+  async incDaily(acct, day) { const k = acct + ":" + day; const d = this.daily.get(k) || { _id: k, acct, day, views: 0 }; d.views++; this.daily.set(k, d); }
+  async dailyRange(acct, from, to) { return [...this.daily.values()].filter((d) => d.acct === acct && d.day >= from && d.day <= to).sort((a, b) => (a.day < b.day ? -1 : 1)); }
+  async viewsByAcct(acct) { let n = 0; for (const p of this.posts.values()) if (p.acct === acct) n += p.views || 0; return n; }
+  async refInfo(acct) {
+    const kids = [...this.accounts.values()].filter((a) => a.refBy === acct);
+    let views = 0; for (const k of kids) views += await this.viewsByAcct(k._id);
+    return { count: kids.length, views, list: kids.slice(0, 50).map((k) => ({ name: k.name || "Creator", at: k.createdAt })) };
+  }
+  async createWithdrawal(doc) { this.wd.set(doc._id, { ...doc }); return { ...doc }; }
+  async listWithdrawals(acct) { return [...this.wd.values()].filter((w) => w.acct === acct).sort((a, b) => b.at - a.at); }
+  async sumWithdrawals(acct) {
+    const out = { paid: 0, pending: 0, done: 0 };
+    for (const w of this.wd.values()) if (w.acct === acct) { if (PAID.includes(w.status)) out.paid += w.usd; if (w.status === "pending" || w.status === "approved") out.pending += w.usd; if (w.status === "complete") out.done += w.usd; }
+    return out;
+  }
+  async adminWithdrawals(status) { return [...this.wd.values()].filter((w) => !status || w.status === status).sort((a, b) => b.at - a.at).slice(0, 200); }
+  async setWithdrawal(id, set) { const w = this.wd.get(id); if (!w) return false; Object.assign(w, set); return true; }
+  async publicStats() {
+    let views = 0; for (const p of this.posts.values()) views += p.views || 0;
+    return { views, posts: this.posts.size, creators: this.accounts.size };
+  }
 }
 
 class MongoStore {
@@ -49,19 +91,30 @@ class MongoStore {
     await this.client.connect();
     const db = this.client.db(this.dbName);
     this.posts = db.collection("posts"); this.sessions = db.collection("sessions"); this.reports = db.collection("reports");
+    this.accounts = db.collection("accounts"); this.daily = db.collection("daily"); this.wd = db.collection("withdrawals");
     await this.posts.createIndex({ ownerHash: 1, createdAt: -1 });
+    await this.posts.createIndex({ acct: 1, createdAt: -1 });
     await this.sessions.createIndex({ ipHash: 1, countedAt: 1 });
     await this.sessions.createIndex({ viewId: 1, ipHash: 1 });
     await this.sessions.createIndex({ startedAtDate: 1 }, { expireAfterSeconds: 45 * 86400 });
     await this.reports.createIndex({ viewId: 1, ipHash: 1 }, { unique: true });
+    await this.accounts.createIndex({ email: 1 }, { unique: true });
+    await this.accounts.createIndex({ refBy: 1 });
+    await this.daily.createIndex({ acct: 1, day: 1 });
+    await this.wd.createIndex({ acct: 1, at: -1 });
+    await this.wd.createIndex({ status: 1, at: -1 });
   }
   async createPost(p) { await this.posts.insertOne(p); }
   async getPost(id, withImage = false) { return this.posts.findOne({ _id: id }, withImage ? {} : { projection: { image: 0 } }); }
   async listByOwner(h) {
-    const rows = await this.posts.find({ ownerHash: h }, { projection: { image: 0, text: 0 } }).sort({ createdAt: -1 }).limit(200).toArray();
-    return rows;
+    return this.posts.find({ ownerHash: h }, { projection: { image: 0, text: 0 } }).sort({ createdAt: -1 }).limit(200).toArray();
   }
+  async listByAcct(a) {
+    return this.posts.find({ acct: a }, { projection: { image: 0, text: 0 } }).sort({ createdAt: -1 }).limit(300).toArray();
+  }
+  async claimOwner(h, a) { const r = await this.posts.updateMany({ ownerHash: h, acct: { $in: [null, ""] } }, { $set: { acct: a } }); return r.modifiedCount; }
   async deleteOwned(id, h) { const r = await this.posts.deleteOne({ _id: id, ownerHash: h }); return r.deletedCount === 1; }
+  async deleteByAcct(id, a) { const r = await this.posts.deleteOne({ _id: id, acct: a }); return r.deletedCount === 1; }
   async setHidden(id, hidden) { const r = await this.posts.updateOne({ _id: id }, { $set: { hidden: !!hidden } }); return r.matchedCount === 1; }
   async incViews(id) { await this.posts.updateOne({ _id: id }, { $inc: { views: 1 } }); }
   async getSession(key) { return this.sessions.findOne({ _id: key }); }
@@ -82,9 +135,43 @@ class MongoStore {
     try { await this.reports.insertOne({ viewId, ipHash, reason: String(reason || "").slice(0, 200), at: new Date() }); } catch (e) { /* duplicate report from same IP */ }
     return this.reports.countDocuments({ viewId });
   }
+  // ---- accounts
+  async createAccount(doc) { await this.accounts.insertOne(doc); return doc; }
+  async getAccount(id) { return this.accounts.findOne({ _id: id }); }
+  async getAccountByEmail(email) { return this.accounts.findOne({ email }); }
+  async updateAccount(id, set) { const r = await this.accounts.updateOne({ _id: id }, { $set: set }); return r.matchedCount === 1; }
+  async incDaily(acct, day) { await this.daily.updateOne({ _id: acct + ":" + day }, { $inc: { views: 1 }, $setOnInsert: { acct, day } }, { upsert: true }); }
+  async dailyRange(acct, from, to) { return this.daily.find({ acct, day: { $gte: from, $lte: to } }).sort({ day: 1 }).toArray(); }
+  async viewsByAcct(acct) {
+    const r = await this.posts.aggregate([{ $match: { acct } }, { $group: { _id: null, v: { $sum: "$views" } } }]).toArray();
+    return r.length ? r[0].v || 0 : 0;
+  }
+  async refInfo(acct) {
+    const kids = await this.accounts.find({ refBy: acct }, { projection: { name: 1, createdAt: 1 } }).sort({ createdAt: -1 }).limit(500).toArray();
+    let views = 0;
+    if (kids.length) {
+      const r = await this.posts.aggregate([{ $match: { acct: { $in: kids.map((k) => k._id) } } }, { $group: { _id: null, v: { $sum: "$views" } } }]).toArray();
+      views = r.length ? r[0].v || 0 : 0;
+    }
+    return { count: kids.length, views, list: kids.slice(0, 50).map((k) => ({ name: k.name || "Creator", at: k.createdAt })) };
+  }
+  async createWithdrawal(doc) { await this.wd.insertOne(doc); return doc; }
+  async listWithdrawals(acct) { return this.wd.find({ acct }).sort({ at: -1 }).limit(100).toArray(); }
+  async sumWithdrawals(acct) {
+    const rows = await this.wd.aggregate([{ $match: { acct } }, { $group: { _id: "$status", u: { $sum: "$usd" } } }]).toArray();
+    const out = { paid: 0, pending: 0, done: 0 };
+    for (const r of rows) { if (PAID.includes(r._id)) out.paid += r.u; if (r._id === "pending" || r._id === "approved") out.pending += r.u; if (r._id === "complete") out.done += r.u; }
+    return out;
+  }
+  async adminWithdrawals(status) { return this.wd.find(status ? { status } : {}).sort({ at: -1 }).limit(200).toArray(); }
+  async setWithdrawal(id, set) { const r = await this.wd.updateOne({ _id: id }, { $set: set }); return r.matchedCount === 1; }
+  async publicStats() {
+    const r = await this.posts.aggregate([{ $group: { _id: null, v: { $sum: "$views" }, n: { $sum: 1 } } }]).toArray();
+    return { views: r.length ? r[0].v || 0 : 0, posts: r.length ? r[0].n : 0, creators: await this.accounts.estimatedDocumentCount() };
+  }
 }
 
 function createStore(cfg) {
   return cfg.MONGODB_URI ? new MongoStore(cfg.MONGODB_URI, cfg.MONGODB_DB) : new MemoryStore();
 }
-module.exports = { createStore, MemoryStore, MongoStore, DAY };
+module.exports = { createStore, MemoryStore, MongoStore, DAY, PAID };
