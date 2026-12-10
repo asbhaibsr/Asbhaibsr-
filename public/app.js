@@ -52,7 +52,8 @@
     dr.addEventListener("click", function (e) { if (e.target === dr) dr.classList.remove("on"); });
     add(pane, [h("div", { class: "logo" }, h("i", null, "▶"), h("b", null, "ASB Upload")), h("p", { class: "mu sm" }, "Upload. Share. Kamao."),
       linkBtn("🏠 Home", function () { dr.classList.remove("on"); scrollTo(0, 0); }), linkBtn("💰 Kaise kamate hain", function () { dr.classList.remove("on"); go("#feat"); }),
-      linkBtn("❓ FAQ", function () { dr.classList.remove("on"); go("#faq"); }), linkBtn("🔐 Login", function () { location.hash = "#/login"; }), linkBtn("✨ Account banao", function () { location.hash = "#/signup"; })]);
+      linkBtn("❓ FAQ", function () { dr.classList.remove("on"); go("#faq"); }), linkBtn("🔐 Login", function () { location.hash = "#/login"; }), linkBtn("✨ Account banao", function () { location.hash = "#/signup"; }),
+      linkBtn("⬅ ASB Rewards par wapas", backMain)]);
     var nav = h("header", { class: "nav" }, h("button", { class: "icb", "aria-label": "Menu", on: { click: function () { dr.classList.add("on"); } } }, "☰"),
       h("a", { class: "logo", href: "#/" }, h("i", null, "▶"), h("b", null, "ASB Upload")), h("span", { class: "sp" }),
       h("button", { class: "icb round", "aria-label": "Login", on: { click: function () { location.hash = "#/login"; } } }, "👤"));
@@ -88,7 +89,7 @@
       h("section", { class: "sec", id: "faq" }, h("h2", null, "Zaroori sawaal"), h("p", { class: "sub" }, "ASB Upload ke baare me"), fq),
       h("div", { class: "band" }, h("h2", null, "Kamai shuru karein?"), h("p", null, "Account banao — 1 minute. Pehla link aaj hi share karo."), h("a", { class: "btn", href: "#/signup" }, "Account banao →")),
       h("footer", { class: "foot" }, h("div", { class: "logo" }, h("i", null, "▶"), h("b", null, "ASB Upload")), h("div", null, "Upload. Share. Kamao."),
-        h("nav", null, h("a", { href: "#/login" }, "Login"), h("a", { href: "#/signup" }, "Account banao"), h("a", { href: "#faq" }, "FAQ")),
+        h("nav", null, h("a", { href: "#/login" }, "Login"), h("a", { href: "#/signup" }, "Account banao"), h("a", { href: "#faq" }, "FAQ"), h("a", { href: MAIN_SITE }, "⬅ ASB Rewards")),
         h("small", null, "© " + new Date().getFullYear() + " ASB Rewards · ASB Upload"))]);
     fetch("/api/stats").then(function (r) { return r.json(); }).then(function (s) {
       if (!s || !s.ok) return; n1.textContent = num(s.views) + "+"; n2.textContent = num(s.posts) + "+"; n3.textContent = num(s.creators) + "+";
@@ -98,6 +99,9 @@
       [].forEach.call(document.querySelectorAll("[data-min]"), function (x) { x.textContent = "$" + s.minWithdrawUsd; });
     }).catch(function () {});
   }
+  /* ⬅ wapas ASB Rewards (main site) — up.asbrewards.online -> asbrewards.online */
+  var MAIN_SITE = /^up\./.test(location.hostname) ? "https://" + location.hostname.slice(3) : "https://asbrewards.online";
+  function backMain() { location.href = MAIN_SITE; }
   function linkBtn(t, fn) { var b = h("button", { class: "btn ghost full", on: { click: fn } }, t); b.style.margin = "8px 0 0"; b.style.justifyContent = "flex-start"; return b; }
   function go(sel) { var e = document.querySelector(sel); if (e) e.scrollIntoView({ behavior: "smooth" }); }
 
@@ -127,7 +131,7 @@
         setTok(r.token); ME = null; toast(r.claimed ? "✅ " + r.claimed + " purane link account me jud gaye" : "✅ Swagat hai!"); location.hash = "#/dash"; route();
       });
     }
-    add(app, [nav, h("div", { class: "auth", id: "main" }, form, h("p", { class: "center mu sm" }, h("a", { href: "#/" }, "← Home")))]);
+    add(app, [nav, h("div", { class: "auth", id: "main" }, form, h("p", { class: "center mu sm" }, h("a", { href: "#/" }, "← Home"), " · ", h("a", { href: MAIN_SITE }, "⬅ ASB Rewards")))]);
     (mode === "signup" ? nm : em_).focus();
   }
 
@@ -137,6 +141,7 @@
     app.textContent = "";
     var side = h("nav", { class: "side", "aria-label": "Menu" }), menuEl = null;
     NAVS.forEach(function (g) { side.appendChild(h("h6", null, g[0])); g[1].forEach(function (x) { side.appendChild(h("button", { class: PAGE === x[0] ? "on" : "", on: { click: function () { side.classList.remove("on"); location.hash = "#/" + x[0]; } } }, h("i", null, x[1]), x[2])); }); });
+    side.appendChild(h("h6", null, "ASB")); side.appendChild(h("button", { on: { click: backMain } }, h("i", null, "⬅"), "ASB Rewards par wapas"));
     var balEl = h("span", null, usd(ME.money.available));
     var ava = h("button", { class: "ava", "aria-label": "Account menu", on: { click: function (e) { e.stopPropagation(); toggleMenu(); } } }, (ME.name || ME.email || "A").charAt(0).toUpperCase());
     var top = h("header", { class: "top" }, h("button", { class: "play", "aria-label": "Dashboard", on: { click: function () { location.hash = "#/dash"; } } }, "▶"),
@@ -147,7 +152,7 @@
       if (menuEl) { menuEl.remove(); menuEl = null; return; }
       menuEl = h("div", { class: "menu", role: "menu" }, h("div", { class: "who" }, h("span", { class: "ava" }, (ME.name || "A").charAt(0).toUpperCase()), h("div", null, h("b", null, ME.email), h("small", null, "Member since " + new Date(ME.createdAt).toLocaleDateString("en-IN", { month: "short", year: "numeric" })))),
         h("button", { on: { click: function () { closeM(); location.hash = "#/settings"; } } }, "👤 Profile"), h("button", { on: { click: function () { closeM(); location.hash = "#/settings"; setTimeout(function () { go("#pwbox"); }, 100); } } }, "🔒 Change Password"),
-        h("button", { on: { click: function () { closeM(); location.hash = "#/withdraw"; } } }, "👛 Withdraw"), h("hr"),
+        h("button", { on: { click: function () { closeM(); location.hash = "#/withdraw"; } } }, "👛 Withdraw"), h("button", { on: { click: function () { closeM(); backMain(); } } }, "⬅ ASB Rewards"), h("hr"),
         h("button", { class: "out", on: { click: function () { setTok(""); ME = null; location.hash = "#/"; route(); } } }, "↪ Log out"));
       top.appendChild(menuEl);
     }
