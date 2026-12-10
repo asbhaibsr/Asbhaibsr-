@@ -30,6 +30,9 @@ function load(over = {}) {
     MAX_TITLE: 80,
     IP_DAILY_VIEW_CAP: num(e.IP_DAILY_VIEW_CAP, 25),
     STRICT_IP_DEDUPE: String(e.STRICT_IP_DEDUPE || "true").toLowerCase() !== "false",
+    // view tabhi ginta hai jab dekhne wala ASB Rewards me login ho (Telegram / Google) — main app ka "pass" check hota hai
+    REQUIRE_LOGIN_VIEWS: MAIN_APP_URL ? String(e.REQUIRE_LOGIN_VIEWS || "true").toLowerCase() !== "false" : false,
+    USER_DAILY_VIEW_CAP: num(e.USER_DAILY_VIEW_CAP, 200),
     REPORT_HIDE_AT: num(e.REPORT_HIDE_AT, 3),
     TRUST_PROXY: tp,
     // beat rules (seconds): client beats every ~15s; server credits at most BEAT_MAX_STEP per beat and ignores beats faster than BEAT_MIN_STEP

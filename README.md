@@ -31,6 +31,8 @@ asb-upload-site/
 | `PAYOUT_PER_VIEW_USD` | optional | default `0.005` |
 | `UNLOCK_SECONDS` | optional | default `120` |
 | `IP_DAILY_VIEW_CAP` | optional | ek IP se 24h me max verified views (default 25) |
+| `REQUIRE_LOGIN_VIEWS` | optional | `true` (default jab `MAIN_APP_URL` ho) = sirf login kiye hue user ka view ginta hai (Main App se "view pass" check). `false` = purana tareeka |
+| `USER_DAILY_VIEW_CAP` | optional | ek user (login) 24h me max kitne views de sakta hai (default 200) |
 | `STRICT_IP_DEDUPE` | optional | `true` = ek IP se ek post par 24h me 1 hi view |
 | `REPORT_HIDE_AT` | optional | itne reports par post auto-hide (default 3) |
 | `TRUST_PROXY` | optional | default `1`. Worker/Cloudflare ke peeche ho to `2` |
@@ -64,6 +66,7 @@ Koyeb free par custom domain add nahi hota. Teen raaste:
 
 - Visitor ka browser ek random `vid` banata hai. Server **apni ghadi** se check karta hai: kam se kam 120 sec guzre ho **aur** ~115 sec "active" beats mile hon (beat har ~15 sec; app background me ho to beat nahi jaata).
 - Same `vid` se ek post par sirf **1** view. Same IP se ek post par 24h me 1 (`STRICT_IP_DEDUPE`). Ek IP se 24h me max `IP_DAILY_VIEW_CAP`.
+- **v14.4:** view tabhi ginta hai jab dekhne wala ASB me login ho (Telegram / Google / email). Ek user ek post par sirf **1** view — naya phone / naya IP se bhi dobara nahi.
 - Uploader ka apna IP (jis network se link banaya) count nahi hota.
 - Content (text/photo) `verify` hone se pehle server se bahar jata hi nahi. Photo ka link sirf signed token ke saath khulta hai.
 - Reports: unlock kiye hue viewer "Report karo" dabate hain; `REPORT_HIDE_AT` par post hide.

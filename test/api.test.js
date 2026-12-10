@@ -10,7 +10,7 @@ const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function boot(over = {}) {
-  const cfg = load({ MAIN_APP_URL: "https://main.example.com", APP_SECRET: "test-secret", UNLOCK_SECONDS: "3", BEAT_MIN_STEP: "1", TRUST_PROXY: "1", ADMIN_KEY: "adm", ...over });
+  const cfg = load({ MAIN_APP_URL: "https://main.example.com", APP_SECRET: "test-secret", UNLOCK_SECONDS: "3", BEAT_MIN_STEP: "1", TRUST_PROXY: "1", ADMIN_KEY: "adm", REQUIRE_LOGIN_VIEWS: "false", ...over });
   const store = new MemoryStore();
   const app = createApp(store, cfg);
   const server = await new Promise((r) => { const s = app.listen(0, "127.0.0.1", () => r(s)); });
@@ -114,4 +114,35 @@ test("validation, CORS, reports, admin", async () => {
     assert.equal((await call("GET", "/api/admin/ip")).status, 403);
     assert.equal((await call("GET", "/api/admin/ip", { headers: { "x-admin-key": "adm", "x-forwarded-for": "7.7.7.7" } })).json.ip, "7.7.7.7");
   } finally { server.close(); }
+}, { timeout: 60000 });
+
+// v14.4: login zaroori — main app ka "view pass" ho tabhi view gine; ek user ek post par sirf 1 view
+test("login pass: no pass -> not counted; valid pass counts once per user", async () => {
+  const http = require("node:http");
+  const main = http.createServer((req, res) => {
+    let b = ""; req.on("data", (c) => (b += c)); req.on("end", () => {
+      let pass = ""; try { pass = JSON.parse(b).pass || ""; } catch (e) {}
+      const m = /^good:([^:]+):(u\d+)$/.exec(pass);
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify(m ? { ok: true, p: m[1], u: m[2] } : { ok: false }));
+    });
+  });
+  await new Promise((r) => main.listen(0, "127.0.0.1", r));
+  const { call, server } = await boot({ MAIN_APP_URL: `http://127.0.0.1:${main.address().port}`, REQUIRE_LOGIN_VIEWS: "true" });
+  try {
+    const c = await call("POST", "/api/posts", { body: { title: "L", text: "x", image: PNG, agree: true }, headers: { "x-forwarded-for": "9.9.9.9" } });
+    const id = c.json.viewId;
+    const a = await watch(call, id, vid(31), "3.1.1.1");
+    const ra = await call("POST", `/api/public/posts/${id}/verify`, { body: { token: a.token }, headers: a.h });
+    assert.equal(ra.json.ok, true); assert.equal(ra.json.counted, false); assert.equal(ra.json.login, false);
+    const b = await watch(call, id, vid(32), "3.1.1.2");
+    const rb = await call("POST", `/api/public/posts/${id}/verify`, { body: { token: b.token, pass: `good:${id}:u1` }, headers: b.h });
+    assert.equal(rb.json.counted, true, JSON.stringify(rb.json));
+    const d = await watch(call, id, vid(33), "3.1.1.3");                      // same user, new device/IP -> not again
+    const rd = await call("POST", `/api/public/posts/${id}/verify`, { body: { token: d.token, pass: `good:${id}:u1` }, headers: d.h });
+    assert.equal(rd.json.counted, false);
+    const e = await watch(call, id, vid(34), "3.1.1.4");                      // pass made for another post -> rejected
+    const re_ = await call("POST", `/api/public/posts/${id}/verify`, { body: { token: e.token, pass: "good:otherpost:u2" }, headers: e.h });
+    assert.equal(re_.json.counted, false);
+  } finally { server.close(); main.close(); }
 }, { timeout: 60000 });

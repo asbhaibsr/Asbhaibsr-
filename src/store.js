@@ -47,6 +47,8 @@ class MemoryStore {
   async touchBeat(key, now) { const s = this.sessions.get(key); if (s) s.lastBeat = now; }
   async markVerified(key, now) { const s = this.sessions.get(key); if (!s || s.verifiedAt) return false; s.verifiedAt = now; return true; }
   async markCounted(key, now) { const s = this.sessions.get(key); if (!s || s.counted) return false; s.counted = true; s.countedAt = now; return true; }
+  async markUserView(viewId, uid, now) { this.uviews = this.uviews || new Map(); const k = viewId + ":" + uid; if (this.uviews.has(k)) return false; this.uviews.set(k, { viewId, uid, at: now }); return true; }
+  async countUserSince(uid, since) { let n = 0; for (const v of (this.uviews || new Map()).values()) if (v.uid === uid && v.at >= since) n++; return n; }
   async countIpSince(ipHash, since) { let n = 0; for (const s of this.sessions.values()) if (s.counted && s.ipHash === ipHash && s.countedAt >= since) n++; return n; }
   async ipCountedForPost(ipHash, viewId, since) { for (const s of this.sessions.values()) if (s.counted && s.viewId === viewId && s.ipHash === ipHash && s.countedAt >= since) return true; return false; }
   async addReport(viewId, ipHash, reason) {
@@ -103,6 +105,8 @@ class MongoStore {
     await this.daily.createIndex({ acct: 1, day: 1 });
     await this.wd.createIndex({ acct: 1, at: -1 });
     await this.wd.createIndex({ status: 1, at: -1 });
+    this.uviews = db.collection("user_views");
+    await this.uviews.createIndex({ uid: 1, at: -1 });
   }
   async createPost(p) { await this.posts.insertOne(p); }
   async getPost(id, withImage = false) { return this.posts.findOne({ _id: id }, withImage ? {} : { projection: { image: 0 } }); }
@@ -129,6 +133,8 @@ class MongoStore {
   async touchBeat(key, now) { await this.sessions.updateOne({ _id: key }, { $set: { lastBeat: now } }); }
   async markVerified(key, now) { const r = await this.sessions.updateOne({ _id: key, verifiedAt: null }, { $set: { verifiedAt: now } }); return r.modifiedCount === 1; }
   async markCounted(key, now) { const r = await this.sessions.updateOne({ _id: key, counted: false }, { $set: { counted: true, countedAt: now } }); return r.modifiedCount === 1; }
+  async markUserView(viewId, uid, now) { try { await this.uviews.insertOne({ _id: viewId + ":" + uid, viewId, uid, at: now }); return true; } catch (e) { if (e && e.code === 11000) return false; throw e; } }
+  async countUserSince(uid, since) { return this.uviews.countDocuments({ uid, at: { $gte: since } }); }
   async countIpSince(ipHash, since) { return this.sessions.countDocuments({ ipHash, counted: true, countedAt: { $gte: since } }); }
   async ipCountedForPost(ipHash, viewId, since) { return !!(await this.sessions.findOne({ viewId, ipHash, counted: true, countedAt: { $gte: since } }, { projection: { _id: 1 } })); }
   async addReport(viewId, ipHash, reason) {

@@ -138,6 +138,17 @@ function createApp(store, cfg) {
     res.json({ ok: true, active: Math.floor(s.active), need: cfg.UNLOCK_SECONDS });
   });
 
+  // main app se poochho: ye "pass" asli login kiye hue user ka hai? (bina login ke view nahi ginta — script / fake visitor band)
+  async function passUid(pass, viewId) {
+    if (!cfg.REQUIRE_LOGIN_VIEWS || !pass || typeof pass !== "string" || pass.length > 400) return "";
+    const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), 4000);
+    try {
+      const r = await fetch(cfg.MAIN_APP_URL + "/api/view/check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pass }), signal: ctrl.signal });
+      const j = await r.json();
+      return j && j.ok === true && j.p === viewId && j.u ? String(j.u) : "";
+    } catch (e) { return ""; } finally { clearTimeout(tm); }
+  }
+
   async function shouldCount(p, s) {
     if (p.hidden) return false;
     if (s.ipHash && s.ipHash === p.creatorIpHash) return false;                                   // uploader's own device/network
@@ -159,13 +170,20 @@ function createApp(store, cfg) {
       if (waitWall > 0 || waitActive > 0) return res.json({ ok: false, error: "too_early", wait: Math.max(1, Math.ceil(Math.max(waitWall, waitActive))), active: Math.floor(s.active), need });
       await store.markVerified(tk.k, now);
     }
-    let counted = false;
-    if (!s.counted && await shouldCount(p, s) && await store.markCounted(tk.k, now)) {
+    let counted = false, login = true;
+    let uid = "";
+    if (cfg.REQUIRE_LOGIN_VIEWS && !s.counted) {
+      uid = await passUid((req.body || {}).pass, p._id);
+      login = !!uid;
+      if (uid && await store.countUserSince(uid, now - DAY) >= cfg.USER_DAILY_VIEW_CAP) uid = "";
+    }
+    const userOk = !cfg.REQUIRE_LOGIN_VIEWS || !!uid;
+    if (!s.counted && userOk && await shouldCount(p, s) && (!uid || await store.markUserView(p._id, uid, now)) && await store.markCounted(tk.k, now)) {
       await store.incViews(p._id); counted = true;
       if (p.acct) { try { await store.incDaily(p.acct, dayKey(now)); } catch (e) { console.error("daily", e); } }
     }
     const unlock = S.sign({ k: tk.k, t: "u", p: p._id, exp: now + UNLOCK_TTL });
-    res.json({ ok: true, counted, unlock, content: {
+    res.json({ ok: true, counted, login, unlock, content: {
       title: p.title || "", text: p.text || "", hasImage: !!p.hasImage,
       imageUrl: `/api/public/posts/${p._id}/media?u=${encodeURIComponent(unlock)}` } });
   });
