@@ -66,6 +66,12 @@ class MemoryStore {
   async dailyRange(acct, from, to) { return [...this.daily.values()].filter((d) => d.acct === acct && d.day >= from && d.day <= to).sort((a, b) => (a.day < b.day ? -1 : 1)); }
   async viewsByAcct(acct) { let n = (this.accounts.get(acct) || {}).archViews || 0; for (const p of this.posts.values()) if (p.acct === acct) n += p.views || 0; return n; }
   // v15: 21 din purane (na khule) accounts ke link hatao — views account me "archViews" ban kar bache rehte hain
+  // v15.1: Mini App "Reels" — naye posts pehle (locked, sirf title / naam / views)
+  async feed(before, limit) {
+    return [...this.posts.values()].filter((p) => !p.hidden && p.createdAt < before).sort((a, b) => b.createdAt - a.createdAt).slice(0, limit)
+      .map((p) => { const c = { ...p }; delete c.image; delete c.text; return c; });
+  }
+  async accountNames(ids) { const o = {}; for (const id of ids) { const a = this.accounts.get(id); if (a) o[id] = a.name || ""; } return o; }
   async touchAcct(a, now) { const x = this.accounts.get(a); if (x) x.lastSeen = now; }
   async touchOwner(h, now) { for (const p of this.posts.values()) if (p.ownerHash === h && !p.acct) p.ownerSeen = now; }
   async purgeInactive(cutoff) {
@@ -113,6 +119,7 @@ class MongoStore {
     this.accounts = db.collection("accounts"); this.daily = db.collection("daily"); this.wd = db.collection("withdrawals");
     await this.posts.createIndex({ ownerHash: 1, createdAt: -1 });
     await this.posts.createIndex({ acct: 1, createdAt: -1 });
+    await this.posts.createIndex({ createdAt: -1 });
     await this.sessions.createIndex({ ipHash: 1, countedAt: 1 });
     await this.sessions.createIndex({ viewId: 1, ipHash: 1 });
     await this.sessions.createIndex({ startedAtDate: 1 }, { expireAfterSeconds: 45 * 86400 });
@@ -174,6 +181,15 @@ class MongoStore {
     const r = await this.posts.aggregate([{ $match: { acct } }, { $group: { _id: null, v: { $sum: "$views" } } }]).toArray();
     const a = await this.accounts.findOne({ _id: acct }, { projection: { archViews: 1 } });
     return (r.length ? r[0].v || 0 : 0) + ((a && a.archViews) || 0);
+  }
+  async feed(before, limit) {
+    return this.posts.find({ hidden: { $ne: true }, createdAt: { $lt: before } }, { projection: { image: 0, text: 0, ownerHash: 0, creatorIpHash: 0 } })
+      .sort({ createdAt: -1 }).limit(limit).toArray();
+  }
+  async accountNames(ids) {
+    if (!ids.length) return {};
+    const rows = await this.accounts.find({ _id: { $in: ids } }, { projection: { name: 1 } }).toArray(); const o = {};
+    for (const a of rows) o[a._id] = a.name || ""; return o;
   }
   async touchAcct(a, now) { await this.accounts.updateOne({ _id: a }, { $set: { lastSeen: now } }); }
   async touchOwner(h, now) { await this.posts.updateMany({ ownerHash: h, acct: { $in: [null, ""] } }, { $set: { ownerSeen: now } }); }

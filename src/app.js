@@ -128,6 +128,20 @@ function createApp(store, cfg) {
   // ---------- 3) visitor (called from the main app) ----------
   const live = async (id) => { const p = ID_RE.test(id) ? await store.getPost(id) : null; return p && !p.hidden ? p : null; };
 
+  // v15.1: Mini App ke "Reels" — sabke naye posts (content locked rehta hai; unlock 2 min wale flow se)
+  const FEED_N = 12, clip = (v, n) => String(v || "").replace(/[\u0000-\u001f]/g, " ").slice(0, n);
+  app.get("/api/public/feed", rlPublic, async (req, res) => {
+    try {
+      const b = Number(req.query.before), before = Number.isFinite(b) && b > 0 ? Math.min(b, Date.now() + 1000) : Date.now() + 1000;
+      const rows = await store.feed(before, FEED_N);
+      const names = await store.accountNames([...new Set(rows.map((p) => p.acct).filter(Boolean))]);
+      res.set("Cache-Control", "public, max-age=30");
+      res.json({ ok: true, need: cfg.UNLOCK_SECONDS, next: rows.length === FEED_N ? rows[rows.length - 1].createdAt : null,
+        posts: rows.map((p) => ({ viewId: p._id, title: clip(p.title, 80), name: clip((p.acct && names[p.acct]) || "Creator", 30), views: p.views || 0, at: p.createdAt,
+          photo: /^https:\/\//i.test(p.photo || "") ? p.photo : "", hasText: !!p.hasText, hasLink: !!p.link, hasImage: !!p.hasImage })) });
+    } catch (e) { console.error("feed", e); res.status(500).json({ ok: false, error: "server" }); }
+  });
+
   app.get("/api/public/posts/:id", rlPublic, async (req, res) => {
     const p = await live(req.params.id); if (!p) return res.status(404).json({ ok: false, error: "not_found" });
     res.json({ ok: true, id: p._id, title: p.title || "", hasImage: !!p.hasImage, hasText: !!p.hasText, need: cfg.UNLOCK_SECONDS, createdAt: p.createdAt });
