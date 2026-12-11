@@ -33,7 +33,19 @@
   function dol(v, d) { v = Number(v || 0); return "$" + v.toFixed(d == null ? 2 : d); }
   function num(v) { try { return Number(v || 0).toLocaleString("en-IN"); } catch (e) { return String(v || 0); } }
   function copy(txt, msg) { (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(function () { toast(msg || "Copy ho gaya ✅"); }, function () { window.prompt("Copy karo:", txt); }); }
-  function share(txt, url) { if (navigator.share) navigator.share({ text: txt, url: url }).catch(function () {}); else copy(url); }
+  /* v3: share = WhatsApp / Telegram / Copy — ek tap me (jitna zyada share, utne views) */
+  function share(txt, url) {
+    var msg = txt + " " + url, old = document.querySelector(".shs3"); if (old) old.remove();
+    var close = function () { bg.remove(); };
+    var bg = h("div", { class: "shs3", on: { click: function (e) { if (e.target === bg) close(); } } });
+    var box = h("div", { class: "shs3b" }, h("b", null, "📤 Kahan share karein?"), h("small", null, "Jitne zyada log dekhenge, utni zyada kamai 💸"),
+      h("a", { class: "btn full wa", href: "https://wa.me/?text=" + encodeURIComponent(msg), target: "_blank", rel: "noopener" }, "🟢 WhatsApp"),
+      h("a", { class: "btn full tg", href: "https://t.me/share/url?url=" + encodeURIComponent(url) + "&text=" + encodeURIComponent(txt), target: "_blank", rel: "noopener" }, "✈️ Telegram"),
+      h("button", { class: "btn full ghost", on: { click: function () { copy(msg); close(); } } }, "📋 Copy (Instagram / YouTube bio ke liye)"),
+      navigator.share ? h("button", { class: "btn full ghost", on: { click: function () { navigator.share({ text: txt, url: url }).catch(function () {}); close(); } } }, "➕ Aur apps") : null,
+      h("p", { class: "mu sm" }, "💡 Tip: Status / group me photo ke saath link daalo — log zyada kholte hain."));
+    bg.appendChild(box); document.body.appendChild(bg);
+  }
   var ERR = { bad_email: "Sahi email daalo", weak_password: "Password kam se kam 6 akshar", email_taken: "Is email se account pehle se hai — Login karo", wrong_login: "Email ya password galat hai",
     agree_required: "Rules maanne honge", network: "Internet check karo", server: "Server me dikkat — thodi der baad try karo", too_many_requests: "Bahut zyada try — thodi der ruko",
     set_payment: "Pehle Withdrawal Settings me payment method daalo", below_min: "Itne kam par withdraw nahi hota", low_balance: "Itna balance nahi hai", too_many_pending: "Pehle wali 2 request abhi pending hain",

@@ -260,6 +260,25 @@ function createApp(store, cfg) {
     const t1 = setTimeout(run, 90e3), t2 = setInterval(run, 6 * 3600e3); if (t1.unref) t1.unref(); if (t2.unref) t2.unref();
   }
 
+  // v3: share link (?view=ID) ki WhatsApp / Telegram jhalak — post ka title + ASB ki chamakdaar photo (asli photo gated rehti hai)
+  const fs = require("fs");
+  const INDEX = fs.readFileSync(path.join(__dirname, "..", "public", "index.html"), "utf8");
+  const esc = (v) => String(v || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  app.get("/", async (req, res, next) => {
+    const vid = String(req.query.view || "");
+    if (!ID_RE.test(vid)) return next();
+    let p = null;
+    try { p = await live(vid); } catch (e) { p = null; }
+    const host = "https://" + String(req.get("x-forwarded-host") || req.get("host") || "up.asbrewards.online").split(",")[0].trim().replace(/[^a-zA-Z0-9.:-]/g, "");
+    const title = p ? `🔥 ${String(p.title || "Ye dekho").slice(0, 80)}` : "ASB Upload — Upload. Share. Kamao.";
+    const desc = p ? "Kholo aur dekho 👀 — ASB Upload par" : "Link share karo, har asli view par kamai.";
+    const tags = `<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}">` +
+      `<meta property="og:image" content="${esc(host)}/img/up_hero.webp"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="600">` +
+      `<meta property="og:url" content="${esc(host)}/?view=${esc(vid)}"><meta property="og:type" content="website"><meta name="twitter:card" content="summary_large_image">`;
+    const html = INDEX.replace(/<meta property="og:title"[^>]*>/, "").replace(/<meta property="og:description"[^>]*>/, "").replace("</head>", tags + "</head>")
+      .replace(/<title>[^<]*<\/title>/, `<title>${esc(title)}</title>`);
+    res.set({ "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=300" }).send(html);
+  });
   app.use(express.static(path.join(__dirname, "..", "public"), { maxAge: "5m", index: "index.html" }));
   app.use((req, res) => res.status(404).json({ ok: false, error: "not_found" }));
   return app;
