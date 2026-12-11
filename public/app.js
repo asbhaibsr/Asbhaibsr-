@@ -4,6 +4,10 @@
   var TOK = "asb_up_tok", OWNER_KEY = "asb_owner_id", REF_KEY = "asb_up_ref";
   var app = document.getElementById("app"), ME = null, CFG = null, PAGE = "dash";
   /* ---------- helpers ---------- */
+  /* v2: 3D icons (public/img) */
+  var ICONS = { "👁": "up_views", "💵": "up_cash", "💸": "up_cash", "👥": "up_user", "⚡": "up_rocket", "📊": "up_chart", "🛡": "up_lock", "📱": "up_image",
+    "🔗": "up_link", "☁": "up_cloud", "🎞": "up_video", "◔": "up_chart", "⚙": "up_gear", "👛": "up_wallet", "🗑": "up_trash", "✅": "up_done" };
+  function ic(e, cls) { var n = ICONS[e]; if (!n) return document.createTextNode(e); var i = new Image(); i.src = "/img/" + n + ".webp"; i.alt = ""; i.className = "i3d" + (cls ? " " + cls : ""); return i; }
   function h(tag, a) {
     var e = document.createElement(tag), i, k;
     if (a) for (k in a) { if (k === "class") e.className = a[k]; else if (k === "on") { for (var ev in a.on) e.addEventListener(ev, a.on[ev]); } else if (k === "text") e.textContent = a[k]; else if (a[k] != null && a[k] !== false) e.setAttribute(k, a[k] === true ? "" : a[k]); }
@@ -67,6 +71,7 @@
       h("h1", null, h("span", { class: "p" }, "Earn "), "Unlimited ", h("br"), h("span", { class: "p" }, "Money.")),
       h("p", { class: "lead" }, "Apna link ya baat daalo, share karo aur ", h("b", null, "har asli view par ", rateTxt), " kamao — jitne views, utni kamai, koi limit nahi. 1,000 views = 50,000 pts = ", h("b", null, rateTxt2), ". Roz ke stats, referral bonus aur 24–48 ghante me payout."),
       h("div", { class: "cta" }, h("a", { class: "btn", href: "#/signup" }, "Shuru karo →")),
+      (function () { var w = h("div", { class: "heroimg" }), im = new Image(); im.src = "/img/up_hero.webp"; im.alt = "Upload karo, share karo, kamao"; w.appendChild(im); return w; })(),
       h("div", { class: "nums" }, h("div", null, n1, h("small", null, "TOTAL VIEWS")), h("div", null, n2, h("small", null, "TOTAL POSTS")), h("div", null, n3, h("small", null, "CREATORS"))),
       h("div", { class: "how" }, h("b", null, "Kaise kaam karta hai?"), h("ol", null,
         h("li", null, "Account banao aur apna link / baat daalo (photo ka bhi link) — ek share link milega."),
@@ -80,7 +85,7 @@
       ["📱", "Mobile pe aasan", "Link copy karo, paste karo, upload — 30 second ka kaam."], ["🔗", "Link kabhi bhi", "Apne saare links ek jagah: copy, share, delete."]];
     var fgrid = h("div", { class: "feat" });
     var fRate = h("p", null, "Har view par 50 pts · 1,000 views = 50,000 pts = $5."), fRef = h("p", null, "Dost ko link do — uski kamai ka 5% aapko alag se (dost ka kuch nahi katta).");
-    feats.forEach(function (f, i) { fgrid.appendChild(h("div", { class: "fc" }, h("i", null, f[0]), h("b", null, f[1]), i === 1 ? fRate : i === 2 ? fRef : h("p", null, f[2]))); });
+    feats.forEach(function (f, i) { fgrid.appendChild(h("div", { class: "fc" }, h("i", null, ic(f[0])), h("b", null, f[1]), i === 1 ? fRate : i === 2 ? fRef : h("p", null, f[2]))); });
     var faq = [["ASB Upload kya hai?", "Ye ASB Rewards ka creator section hai. Aap photo ya baat upload karte ho, uska link share karte ho, aur jitne asli log use dekhte hain, utni kamai."],
       ["View kab ginta hai?", "Link ASB Rewards app me khulta hai. Dekhne wala ASB me login hota hai aur 2 minute rukta hai — tab 1 view. Ek aadmi ka ek post par sirf ek hi view."],
       ["Photo kaise daalun?", "Photo seedha upload nahi hoti. Photo kahin (Google Drive, Imgur, Telegram channel…) daalo aur uska https link 'Photo link' me paste karo."],
@@ -147,13 +152,13 @@
   function shell() {
     app.textContent = "";
     var side = h("nav", { class: "side", "aria-label": "Menu" }), menuEl = null;
-    NAVS.forEach(function (g) { side.appendChild(h("h6", null, g[0])); g[1].forEach(function (x) { side.appendChild(h("button", { class: PAGE === x[0] ? "on" : "", on: { click: function () { side.classList.remove("on"); location.hash = "#/" + x[0]; } } }, h("i", null, x[1]), x[2])); }); });
+    NAVS.forEach(function (g) { side.appendChild(h("h6", null, g[0])); g[1].forEach(function (x) { side.appendChild(h("button", { class: PAGE === x[0] ? "on" : "", on: { click: function () { side.classList.remove("on"); location.hash = "#/" + x[0]; } } }, h("i", null, ic(x[1])), x[2])); }); });
     side.appendChild(h("h6", null, "ASB")); side.appendChild(h("button", { on: { click: backMain } }, h("i", null, "⬅"), "ASB Rewards par wapas"));
     var balEl = h("span", null, usd(ME.money.available));
     var ava = h("button", { class: "ava", "aria-label": "Account menu", on: { click: function (e) { e.stopPropagation(); toggleMenu(); } } }, (ME.name || ME.email || "A").charAt(0).toUpperCase());
     var top = h("header", { class: "top" }, h("button", { class: "play", "aria-label": "Dashboard", on: { click: function () { location.hash = "#/dash"; } } }, "▶"),
       h("button", { class: "icb", "aria-label": "Menu", on: { click: function () { side.classList.toggle("on"); } } }, "☰"), h("span", { style: null, class: "sp" }),
-      h("span", { class: "bal" }, "👛 ", balEl), ava);
+      h("span", { class: "bal" }, ic("👛"), " ", balEl), ava);
     top.querySelector(".sp").style.flex = "1";
     function toggleMenu() {
       if (menuEl) { menuEl.remove(); menuEl = null; return; }

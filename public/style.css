@@ -144,3 +144,11 @@ main.pg{flex:1;min-width:0;padding:18px max(14px,2.5vw) 100px}
 }
 @media (max-width:560px){ .grid2{grid-template-columns:1fr 1fr;gap:10px} .stat b{font-size:1.45rem} .stat .ic{width:46px;height:46px} .today b,.exp b{font-size:2rem} .bal{padding:8px 12px;font-size:.95rem} }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* v2: 3D icons + hero image */
+.i3d{width:100%;height:100%;object-fit:contain;display:block}
+.fc i{background:none!important;width:58px;height:58px}
+.side button i{width:24px;height:24px;display:inline-grid;place-items:center}.side button i .i3d{width:24px;height:24px}
+.bal .i3d{width:20px;height:20px;display:inline-block;vertical-align:-4px}
+.heroimg{max-width:720px;margin:26px auto 8px;border-radius:22px;overflow:hidden;box-shadow:0 18px 50px rgba(124,77,255,.35);border:1px solid rgba(255,255,255,.1)}
+.heroimg img{display:block;width:100%;height:auto;aspect-ratio:2/1;object-fit:cover}
