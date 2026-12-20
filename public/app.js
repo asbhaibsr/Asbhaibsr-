@@ -83,8 +83,10 @@
       h("h1", null, h("span", { class: "p" }, "Earn "), "Unlimited ", h("br"), h("span", { class: "p" }, "Money.")),
       h("p", { class: "lead" }, "Apna link ya baat daalo, share karo aur ", h("b", null, "har asli view par ", rateTxt), " kamao — jitne views, utni kamai, koi limit nahi. 1,000 views = 50,000 pts = ", h("b", null, rateTxt2), ". Roz ke stats, referral bonus aur 24–48 ghante me payout."),
       h("div", { class: "cta" }, h("a", { class: "btn", href: "#/signup" }, "Shuru karo →")),
-      (function () { var w = h("div", { class: "heroimg" }), im = new Image(); im.src = "/img/up_hero.webp"; im.alt = "Upload karo, share karo, kamao"; w.appendChild(im); return w; })(),
+      (function () { var w = h("div", { class: "heroimg" }), im = new Image(); im.src = "/img/up_hero2.webp?v=1"; im.onerror = function () { im.onerror = null; im.src = "/img/up_hero.webp"; }; im.alt = "Upload karo, share karo, kamao"; w.appendChild(im); return w; })(),
       h("div", { class: "nums" }, h("div", null, n1, h("small", null, "TOTAL VIEWS")), h("div", null, n2, h("small", null, "TOTAL POSTS")), h("div", null, n3, h("small", null, "CREATORS"))),
+      h("div", { class: "steps3" }, [["up2_upload", "1. Upload karo", "Link / baat daalo — 30 sec"], ["up2_share", "2. Share karo", "WhatsApp, Insta, Telegram"], ["up2_earn", "3. Views = kamai", "Har asli view par pts"]].map(function (x) {
+        var im = new Image(); im.src = "/img/" + x[0] + ".webp?v=1"; im.alt = ""; im.loading = "lazy"; return h("div", { class: "st3" }, im, h("b", null, x[1]), h("small", null, x[2])); })),
       h("div", { class: "how" }, h("b", null, "Kaise kaam karta hai?"), h("ol", null,
         h("li", null, "Account banao aur apna link / baat daalo (photo ka bhi link) — ek share link milega."),
         h("li", null, "Link WhatsApp, Instagram, Telegram par share karo."),

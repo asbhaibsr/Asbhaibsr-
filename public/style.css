@@ -151,7 +151,7 @@ main.pg{flex:1;min-width:0;padding:18px max(14px,2.5vw) 100px}
 .side button i{width:24px;height:24px;display:inline-grid;place-items:center}.side button i .i3d{width:24px;height:24px}
 .bal .i3d{width:20px;height:20px;display:inline-block;vertical-align:-4px}
 .heroimg{max-width:720px;margin:26px auto 8px;border-radius:22px;overflow:hidden;box-shadow:0 18px 50px rgba(124,77,255,.35);border:1px solid rgba(255,255,255,.1)}
-.heroimg img{display:block;width:100%;height:auto;aspect-ratio:2/1;object-fit:cover}
+.heroimg img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover}
 
 /* v3: share sheet */
 .shs3{position:fixed;inset:0;z-index:90;background:rgba(5,4,15,.7);display:flex;align-items:flex-end;justify-content:center;animation:fd .2s}
@@ -159,3 +159,8 @@ main.pg{flex:1;min-width:0;padding:18px max(14px,2.5vw) 100px}
 .shs3b b{font-size:1.1rem}.shs3b small{opacity:.8;margin-top:-6px}
 .shs3b .wa{background:linear-gradient(135deg,#25d366,#128c7e)!important}.shs3b .tg{background:linear-gradient(135deg,#2aabee,#229ed9)!important}
 @keyframes fd{from{opacity:0}}
+.steps3{max-width:760px;margin:22px auto 0;display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.st3{display:flex;flex-direction:column;align-items:center;gap:4px;padding:14px 8px;border-radius:20px;background:linear-gradient(160deg,#1b1840,#121128);border:1px solid var(--bd);text-align:center}
+.st3 img{width:min(92px,22vw);height:min(92px,22vw);object-fit:contain;filter:drop-shadow(0 8px 16px rgba(124,77,255,.35))}
+.st3 b{font-size:.95rem}.st3 small{opacity:.75;font-size:.72rem;line-height:1.25}
+@media (max-width:380px){.st3 b{font-size:.82rem}.st3 small{font-size:.66rem}}
