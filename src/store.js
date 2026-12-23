@@ -158,6 +158,7 @@ class MemoryStore {
   async setReports(id, n) { const p = this.posts.get(id); if (p) p.reports = n; }
   async getAccountByApiKey(h, raw) { for (const a of this.accounts.values()) if ((h && a.apiKeyH === h) || (raw && a.apiKey === raw)) return { ...a }; return null; }
   async getAccountByTg(id) { for (const a of this.accounts.values()) if (a.tg === id) return { ...a }; return null; }
+  async getAccountByMain(id) { for (const a of this.accounts.values()) if (a.mainUid === id) return { ...a }; return null; }   // v53: ASB Rewards app (Google / email) user
   async adminReported() { return [...this.posts.values()].filter((p) => (p.reports || 0) > 0).sort((a, b) => (b.reports || 0) - (a.reports || 0)).slice(0, 200).map((p) => { const c = { ...p }; delete c.image; return c; }); }
   async purgeIdleShort(cutoff) { let n = 0; for (const p of [...this.posts.values()]) if (p.kind === "short" && (p.lastHit || p.createdAt || 0) < cutoff) { this.posts.delete(p._id); n++; } return n; }
   // v50.1: archive (Telegram) — memory store me sirf test ke liye
@@ -284,6 +285,7 @@ class MongoStore {
     await this.accounts.createIndex({ apiKey: 1 }, { unique: true, partialFilterExpression: { apiKey: { $type: "string" } } });
     await this.accounts.createIndex({ apiKeyH: 1 }, { unique: true, partialFilterExpression: { apiKeyH: { $type: "string" } } });   // v51: hashed API key
     await this.accounts.createIndex({ tg: 1 }, { unique: true, partialFilterExpression: { tg: { $type: "number" } } });   // v50.3: ASB Links bot
+    await this.accounts.createIndex({ mainUid: 1 }, { unique: true, partialFilterExpression: { mainUid: { $type: "number" } } });   // v53: Mini App / main website user
     await this.uads.createIndex({ acct: 1, at: -1 }); await this.uads.createIndex({ status: 1, at: -1 });   // v50.4: advertiser
     this.uviews = db.collection("user_views");
     await this.uviews.createIndex({ uid: 1, at: -1 });
@@ -371,6 +373,7 @@ class MongoStore {
   }
   async getAccountByApiKey(h, raw) { return (h && await this.accounts.findOne({ apiKeyH: h })) || (raw ? this.accounts.findOne({ apiKey: raw }) : null); }
   async getAccountByTg(id) { return this.accounts.findOne({ tg: id }); }
+  async getAccountByMain(id) { return this.accounts.findOne({ mainUid: id }); }
   async setReports(id, n) { for (const c of this.PS) { const r = await c.updateOne({ _id: id }, { $set: { reports: n } }); if (r.matchedCount) return; } }
   async adminReported() { return (await this._all((c) => c.find({ reports: { $gt: 0 } }, { projection: { image: 0 } }).sort({ reports: -1 }).limit(200).toArray())).sort((a, b) => b.reports - a.reports).slice(0, 200); }
   async purgeIdleShort(cutoff, limit = 5000) {      // jo link SHORT_IDLE_DAYS tak kisi ne nahi khola (kamai account.sv me bachi)

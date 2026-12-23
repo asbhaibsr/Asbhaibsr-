@@ -197,6 +197,12 @@ Copyright by - @asbhaibsr
 
 **Bot:** kai bot (admin panel → Bots, token DB me encrypted), webhook / health / rate limit / retry / duplicate rok. User: /account /balance /stats /links /toplinks /history /withdraw /setpay /referral /api /support (photo bhi) /ticket /language /settings /website /privacy /login /link CODE /disconnect /help. Khabar: naya referral, milestone (100 / 1000 / 10000 / 1 lakh), roz raat 9 baje ka hisaab, Sunday report, withdraw status, login alert, broadcast. Admin (ADMIN_TG_ID + staff): /admin /sstats /users /user /search /ban /unban /alinks /link /disable /enable /withdrawals /approve /paid /reject /adjust /broadcast /tickets /reply /close /maintenance /logs /health /backup /staff /bots — zaroori kaam par "Haan" button.
 
+## v53 — ASB Rewards Mini App / website me ASB Links + bot ka About apne aap
+- Bot deploy hote hi apni commands list, About (short description) aur Description khud set karta hai — BotFather me kuch nahi karna.
+- Mini App / main website (MAIN_APP_URL) ke user `/api/auth/mainpass` se login hote hain: main app 2 minute ka ek-baar wala pass deta hai, yeh server use MAIN_APP_URL/api/links/check se puchhta hai. Telegram user = wahi account jo ASB Links bot me hai (Telegram id se). Token 12 ghante.
+- CORS sirf MAIN_APP_URL (ALLOWED_ORIGINS) ke liye, Authorization header ke saath. Dusri site se likhna mana.
+- Purani "sabke links" list (/api/public/links) hata di.
+
 ## v52 — sab apna, koi bahar ki service nahi, 1 lakh users
 - Email service hata di: password reset sirf ASB Links Telegram bot par (website "Password bhool gaye?" ya bot me /reset). Login alert, withdraw status, tickets sab bot se.
 - Bahar ka captcha aur link-check hata diya: apna captcha, apna khatarnaak-link check (khatarnaak file, phishing jaisa naam, ajeeb host), 3 link report se band = domain apne aap block. Bahar ki VPN-check service ki jagah apna click-farm check (`SHORT_IP_OWNER_CAP`, default 12).

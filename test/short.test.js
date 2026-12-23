@@ -71,7 +71,7 @@ test("shortener: web create, captcha, wait, count once per IP, earnings + daily"
     const stt = await call("GET", "/api/me/stats", { headers: T }); assert.equal(stt.json.today.views, 1); assert.equal(stt.json.today.usd, 0.002);
     const ls = await call("GET", "/api/me/posts", { headers: T }); const row = ls.json.posts.find((p) => p.viewId === code);
     assert.equal(row.kind, "short"); assert.ok(row.clicks >= 4); assert.equal(row.views, 1); assert.ok(row.sus >= 5, "naqli roke gaye: " + row.sus);
-    const feed = await call("GET", "/api/public/links"); assert.equal(feed.json.links[0].code, code); assert.equal(feed.json.links[0].name, "Asad");
+    assert.equal((await call("GET", "/api/public/links")).status, 404);
     // delete keeps earnings
     const del = await call("DELETE", `/api/me/posts/${code}`, { headers: T }); assert.equal(del.json.ok, true);
     const me2 = await call("GET", "/api/me", { headers: T }); assert.equal(me2.json.money.earned, 0.002);

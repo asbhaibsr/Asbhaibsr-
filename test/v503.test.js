@@ -95,7 +95,7 @@ test("api settings: band karo, list default, usage", async () => {
     const k = await call("POST", "/api/me/apikey/new", { headers: T }); const k0 = await call("GET", "/api/me/apikey", { headers: T }); assert.deepEqual(k0.json.cfg, { on: true, list: false, read: true }); assert.equal(k0.json.today, 0); assert.equal(k0.json.key, undefined, "poori key dobara nahi dikhti");
     await call("POST", "/api/me/apicfg", { body: { on: true, list: true }, headers: T });
     const r = await call("GET", "/api?api=" + k.json.key + "&url=https://example.com/z&title=Hello"); assert.equal(r.json.status, "success");
-    const feed = await call("GET", "/api/public/links"); assert.ok(feed.json.links.some((x) => x.title === "Hello"), "list default ON");
+    assert.equal((await call("GET", "/api/public/links")).status, 404, "v53: purani sabke links list band");
     await call("POST", "/api/me/apicfg", { body: { on: false, list: true }, headers: T });
     const off = await call("GET", "/api?api=" + k.json.key + "&url=https://example.com/y"); assert.equal(off.status, 403);
     const k2 = await call("GET", "/api/me/apikey", { headers: T }); assert.equal(k2.json.cfg.on, false); assert.equal(k2.json.today, 1);

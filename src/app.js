@@ -60,6 +60,7 @@ function createApp(store, cfg) {
     if (req.method === "OPTIONS") return res.status(o && cfg.ALLOWED_ORIGINS.has(o) ? 204 : 403).end();
     next();
   });
+  require("./miniapp").cors(app, cfg);                // v53: ASB Rewards Mini App / main website se ASB Links
   app.use("/api", (req, res, next) => { if (!req.path.endsWith("/media")) res.set("Cache-Control", "no-store"); next(); });
 
   const jsonBody = express.json({ limit: "1200kb" });
@@ -288,6 +289,7 @@ function createApp(store, cfg) {
   SH.setApiUse(API1.use);
   const ADV = require("./adv").mount(app, store, cfg, { S, jsonBody, ipOf, need: ACC.need, isAdmin: ACC.isAdmin, money: ACC.money, okUrl: SH.okUrl });   // v50.4: advertiser
   LB = require("./tgbot").mount(app, store, cfg, { S, jsonBody, acc: ACC, short: SH, touch, notify: NT, adminUrl: ADM.adminUrl, hub: HUB, adminx: AXN, lx: LX, adm: ADM, isAdmin: ACC.isAdmin });   // v51: ASB Links bot(s)
+  require("./miniapp").mount(app, store, cfg, { S, jsonBody, ipOf, acc: ACC, lb: LB, notify: NT });   // v53: Mini App login (main app ka pass)
   app.locals.linksBot = LB; app.locals.hub = HUB; app.locals.adminx = AXN;
   { const f1 = app.locals.shortFlush; app.locals.shortFlush = () => Promise.all([f1 && f1(), ADV.flush(), LX.flush(), API1.flush()]); }
   // v15: har 6 ghante: 21 din se na khule accounts / links saaf (MongoDB chhota rahe)

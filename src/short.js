@@ -406,23 +406,7 @@ function mount(app, store, cfg, h) {
     } catch (e) { console.error("report", e); res.status(500).json({ ok: false, error: "server" }); }
   });
 
-  /* ---------- Mini App: sabke links ki list (sirf title wale + "list me dikhao") ---------- */
-  let FEED = { at: 0, v: null };
-  const rlFeed = limiter({ windowMs: 60e3, max: 60, key: (r) => "lf|" + ipOf(r) });
-  app.get("/api/public/links", rlFeed, async (req, res) => {
-    try {
-      const bq = Number(req.query.before), first = !(Number.isFinite(bq) && bq > 0);
-      if (first && FEED.v && Date.now() - FEED.at < 30e3) { res.set("Cache-Control", "public, max-age=30"); return res.json(FEED.v); }
-      const rows = await store.feedLinks(first ? Date.now() + 1000 : Math.min(bq, Date.now() + 1000), 20);
-      const names = await store.accountNames([...new Set(rows.map((p) => p.acct).filter(Boolean))]);
-      const base = baseOf(req);
-      const v = { ok: true, next: rows.length === 20 ? rows[rows.length - 1].createdAt : null, note: "Ye links doosre users ke banaye hue hain", short1000Usd: cfg.SHORT_PER_1000_USD, wait: TW,
-        links: rows.map((p) => ({ code: p._id, title: String(p.title || "").slice(0, 80), name: String((p.acct && names[p.acct]) || "User").slice(0, 30),
-          clicks: p.clicks || 0, at: p.createdAt, url: base + "/" + p._id })) };
-      if (first) FEED = { at: Date.now(), v };
-      res.set("Cache-Control", "public, max-age=30"); res.json(v);
-    } catch (e) { console.error("links feed", e); res.status(500).json({ ok: false, error: "server" }); }
-  });
+  /* v53: purani "sabke links" list (Mini App) hata di — ab Mini App me apna ASB Links account chalta hai */
 
   /* ---------- admin: DB size + archive ---------- */
   app.get("/api/admin/storage", async (req, res) => {

@@ -360,8 +360,11 @@ function mount(app, store, cfg, h) {
     if (!B || req.get("x-telegram-bot-api-secret-token") !== B.secret) return res.status(401).end();
     res.json({ ok: true }); if (B.on) onUpdate(B, req.body || {});
   });
-  const CMDS = [["start", "Bot shuru karo"], ["short", "Link chhota karo"], ["links", "Mere links"], ["stats", "Visits aur kamai"], ["balance", "Balance"], ["withdraw", "Paise nikalo"], ["history", "Kamai ka hisaab"],
-    ["referral", "Dost laao"], ["account", "Mera account"], ["api", "API key"], ["support", "Support ticket"], ["website", "Website"], ["login", "Dashboard kholo"], ["reset", "Password bhool gaye"], ["settings", "Settings"], ["language", "Bhasha / Language"], ["help", "Madad"]];
+  // v53: BotFather me kuch karna nahi — bot khud apni commands list, About aur Description set karta hai
+  const CMDS = [["start", "Bot shuru karo"], ["help", "Poori madad"], ["account", "Mera account"], ["balance", "Mera balance"], ["stats", "Mere stats"], ["links", "Mere naye links"], ["toplinks", "Sabse zyada khule links"],
+    ["history", "Kamai ka hisaab"], ["withdraw", "Paise nikalo"], ["referral", "Refer karo, kamao"], ["support", "Support ticket"], ["api", "API ki jaankari"], ["website", "Website kholo"], ["reset", "Password reset"], ["language", "Bhasha badlo"]];
+  const ABOUT = "ASB Links: link chhota karo, har visit par kamao. Stats, withdraw aur support sab yahin.";
+  const DESC = () => "ASB Links ka official bot.\n• Koi bhi link bhejo, turant short link milega\n• Har 1000 visits par $" + cfg.SHORT_PER_1000_USD + " kamai\n• Live stats, top links aur roz ka hisaab\n• Balance dekho aur withdraw karo\n• Dost laao, referral se extra kamai\n• Support ticket aur password reset bhi yahin\nFake click ki kamai nahi gini jaati.";
   async function startBot(B) {
     const me = await B.api("getMe");
     if (me.ok && cfg.MAIN_BOT_USERNAME && String(me.result.username || "").toLowerCase() === cfg.MAIN_BOT_USERNAME.toLowerCase()) {
@@ -370,6 +373,8 @@ function mount(app, store, cfg, h) {
     if (!me.ok) { B.mode = "bad-token"; return; }
     B.me = me.result; B.ok = true; if (B.id === "main" && short.setBotUser) short.setBotUser(B.me.username);
     await B.api("setMyCommands", { commands: CMDS.map(([command, description]) => ({ command, description })) });
+    await B.api("setMyShortDescription", { short_description: ABOUT.slice(0, 120) });
+    await B.api("setMyDescription", { description: DESC().slice(0, 512) });
     if (!B.on) { await B.api("deleteWebhook", {}); B.mode = "off"; return; }
     if (/^https:\/\//.test(site()) && !cfg.LINKS_BOT_POLL) {
       const r = await B.api("setWebhook", { url: site() + B.hookPath, secret_token: B.secret, allowed_updates: ["message", "callback_query"], drop_pending_updates: false });
@@ -465,6 +470,6 @@ function mount(app, store, cfg, h) {
     setInterval(() => tick().catch(() => {}), 10 * 60e3).unref();
   }
 
-  return { any: () => BOTS.size > 0, onUpdate: (up) => { const B = BOTS.get("main"); return B ? onUpdate(B, up) : null; }, status: () => { const b = BOTS.get("main"); return b ? { mode: b.mode, ok: b.ok, username: b.me.username || "" } : null; }, onVisits, digest, userMsg, broadcast, _test: { shortenText } };
+  return { acctOf, any: () => BOTS.size > 0, onUpdate: (up) => { const B = BOTS.get("main"); return B ? onUpdate(B, up) : null; }, status: () => { const b = BOTS.get("main"); return b ? { mode: b.mode, ok: b.ok, username: b.me.username || "" } : null; }, onVisits, digest, userMsg, broadcast, _test: { shortenText } };
 }
 module.exports = { mount };
