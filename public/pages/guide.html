@@ -1,0 +1,84 @@
+<!doctype html>
+<!-- Copyright by - @asbhaibsr -->
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="monetag" content="0646b13f20cd5e26102827a58b1b4439">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#100D20">
+<title>Kaise use karein · ASB Links</title>
+<meta name="description" content="ASB Links ko aasaan bhasha me samjho: link banana, kamai, withdraw, API key, publisher, advertiser aur bot.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css?v=53">
+<script src="/pages/pages.js?v=53"></script>
+</head>
+<body class="sp-page">
+<a class="skip" href="#main">Skip to content</a>
+<header class="lnav"><div class="in">
+<a class="lg" href="/"><span class="lgm"><img src="/img/ln_logo.webp?v=1" alt="" width="34" height="34"></span><b>ASB<span> Links</span></b></a>
+<span class="sp"></span>
+<nav class="nl"><a href="/guide">Kaise use karein</a><a href="/help">Help</a><a href="/blog">Updates</a><a href="/contact">Contact</a></nav>
+<button type="button" class="thb" id="thb" aria-label="Light / dark theme">☀️</button>
+<a class="lbtn ghost" href="/#/login">Login</a><a class="lbtn" href="/#/signup">Sign up</a>
+</div></header>
+<main id="main" class="spm"><div class="in nar gd">
+<h1>📘 Kaise use karein</h1>
+<p class="lead mu">ASB Links ek link chhota karne wali site hai. Aap lamba link daalte ho, chhota link milta hai, aur jab koi asli insaan us chhote link ko kholta hai to aapko paise milte hain. Neeche sab kuch aasaan bhasha me.</p>
+<nav class="gdn"><a href="#user">👤 Users</a><a href="#kamai">💰 Kamai</a><a href="#api">🔑 API key</a><a href="#pub">🌐 Publisher</a><a href="#adv">📢 Advertiser</a><a href="#bot">🤖 Bot + Mini App</a><a href="#safe">🛡 Suraksha</a></nav>
+
+<section id="user"><h2>👤 Users ke liye — link kaise banayein</h2><ol>
+<li><b>Account banao:</b> Sign up (naam, email, password) ya Telegram bot me /start. Dono ek hi account ban sakte hain (Profile → Telegram jodo).</li>
+<li><b>Link chhota karo:</b> Dashboard me "Short link" par lamba link chipkao (video, file, app, channel — koi bhi https link). Chahe to apna naam (alias) aur title do.</li>
+<li><b>Share karo:</b> Chhota link copy karke chat, group, bio ya apne channel me daalo.</li>
+<li><b>Kholne wala kya dekhta hai:</b> pehle ek chhoti chetavni (ads par click zaroori nahi), phir "Link taiyaar hai" → Continue → chhota code (captcha) → 15 second → asli link.</li>
+<li><b>Mere links:</b> har link ke visits, desh/device, QR code, edit, band/chalu, password, folder — sab "Mere links" me.</li>
+</ol></section>
+
+<section id="kamai"><h2>💰 Kamai aur withdraw</h2><ul>
+<li><b>Rate:</b> har 1,000 asli visits par <b data-rate>$2</b>. Ek insaan ek link par din me ek hi baar ginta hai.</li>
+<li><b>Naqli click nahi ginte:</b> khud apna link kholna, bot / script se click, ek hi phone ya IP se bahut saare visit — ye sab apne aap kat jaate hain.</li>
+<li><b>Referral:</b> dosto ko apne refer link se laao — unki kamai ka kuch % aapko alag se (unka kuch nahi katta).</li>
+<li><b>Withdraw:</b> Earnings me payment ka tareeka (UPI ya doosra) bharo, rakam daalo. Kam se kam <b data-min>$5</b>. Admin check karke bhejta hai, khabar Telegram bot par aati hai.</li>
+</ul></section>
+
+<section id="api"><h2>🔑 API key kya hai?</h2>
+<p><b>API key ek gupt chaabi hai.</b> Isse doosre bot, website ya app <b>bina aapke haath lagaye, apne aap</b> aapke account par short link bana dete hain — aur un linkon ki kamai aapke account me aati hai.</p>
+<ul>
+<li><b>Movies / file bot:</b> bot ki settings me <code>SHORTLINK_URL</code> = hamari site ka naam aur <code>SHORTLINK_API</code> = aapki key. Ab bot har file ka link apne aap ASB Links se chhota karega.</li>
+<li><b>Seedha link:</b> <code>/api?api=AAPKI_KEY&amp;url=https://...</code> kholo — jawab me chhota link.</li>
+<li><b>Developers ke liye:</b> API v1 (<code>/api/v1/shorten</code>, links, stats) — API page par poora code.</li>
+<li><b>Key kahan milegi:</b> Dashboard → API. "👁 Dikhao" se dekho, "📋 Copy" se copy. Telegram bot me /api bhi.</li>
+<li><b>Key kisi ko mat do</b> — jiske paas key hai wo aapke account par link bana sakta hai. Galti se di ho to "Nayi key banao", purani turant band.</li>
+</ul></section>
+
+<section id="pub"><h2>🌐 Publisher — apni website se kamai</h2>
+<p>Apni website ke har page me 2 line code daalo (API page par milta hai). Website par jitne bahar ke link hain, wo apne aap ASB Links ke chhote link ban jaate hain. "Quick link" (<code>/st?api=KEY&amp;url=...</code>) se bina code ke bhi.</p></section>
+
+<section id="adv"><h2>📢 Advertiser — apna ad dikhao</h2>
+<p>Apne balance se apna ad (title, text, photo, link) link kholne walon ke page par dikhao. Rate: har 1,000 ad views ka <b data-cpm>$1</b>. Admin pehle ad check karke chalu karta hai. Ads page par budget aur views dikhte hain.</p></section>
+
+<section id="bot"><h2>🤖 Telegram bot aur ASB Rewards Mini App</h2><ul>
+<li><b>ASB Links bot:</b> bot ko koi bhi link bhejo, chhota link turant. Commands: /balance, /stats, /links, /toplinks, /withdraw, /referral, /api, /support, /reset (password), /language.</li>
+<li><b>ASB Rewards Mini App:</b> Mini App ke home par ASB Links card — wahi account, wahi links, wahi balance. Banao, Mere links, Withdraw, Support sab andar hi.</li>
+<li><b>Password bhool gaye:</b> bot me /reset ya site par "Password bhool gaye" — reset link Telegram par aata hai (isliye Telegram jodna zaroori).</li>
+</ul></section>
+
+<section id="safe"><h2>🛡 Suraksha</h2><ul>
+<li>2-step login (Profile & Security), sab device se logout, login ki khabar Telegram par.</li>
+<li>Khatarnaak / scam / virus link nahi bante. Kisi website ke 3 link report hote hi wo website apne aap band.</li>
+<li>Hum kabhi OTP, UPI PIN ya password nahi maangte.</li>
+<li>Dikkat ho to <a href="/#/support">Support ticket</a> kholo (Mini App me bhi) — jawab yahin aur Telegram par.</li>
+</ul></section>
+
+<section id="admin"><h2>🧑‍💼 Admin (sirf malik)</h2><p>Chhupe admin panel (address bot me /admin se) me: users, links, withdraw approve, tickets, domain block, site editor, maintenance, announcements, staff aur roles, backup, health. Telegram bot me bhi admin commands (/admin).</p></section>
+</div></main>
+<footer class="lfoot f4"><div class="in">
+<div><a class="lg" href="/"><b>ASB<span> Links</span></b></a><p class="mu sm">Link chhota karo. Share karo. Kamao.</p></div>
+<div><b>Product</b><a href="/#/signup">Short link</a><a href="/#ways">Telegram bot</a><a href="/#ways">API</a><a href="/#pub">Publisher</a><a href="/#adv">Advertiser</a></div>
+<div><b>Company</b><a href="/about">About</a><a href="/blog">Blog / Updates</a><a href="/guide">Kaise use karein</a><a href="/help">Help Center</a><a href="/contact">Contact</a></div>
+<div><b>Legal</b><a href="/terms">Terms &amp; rules</a><a href="/privacy">Privacy Policy</a><a href="/disclaimer">Disclaimer</a><a href="/report">Report Abuse</a></div>
+</div><div class="in cp">© ASB Rewards · ASB Links · Copyright by @asbhaibsr</div></footer>
+<div id="toast" class="toast" role="status"></div>
+<script src="/fam.js?v=55" defer></script>
+</body>
+</html>

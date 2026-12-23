@@ -44,6 +44,11 @@
       [].forEach.call(document.querySelectorAll(".faq2 details"), function (d) { var hit = !s || d.textContent.toLowerCase().indexOf(s) >= 0; d.hidden = !hit; if (hit) any = true; if (s && hit) d.open = true; });
       document.getElementById("hsnone").hidden = any;
     });
+    // v56: guide me asli rate / min (server se)
+    if (document.querySelector("[data-rate],[data-min],[data-cpm]")) fetch("/api/stats").then(function (r) { return r.json(); }).then(function (j) {
+      if (!j || !j.ok) return; var set = function (a, v) { [].forEach.call(document.querySelectorAll(a), function (x) { x.textContent = v; }); };
+      if (j.short1000Usd != null) set("[data-rate]", "$" + j.short1000Usd); if (j.minWithdrawUsd != null) set("[data-min]", "$" + j.minWithdrawUsd); if (j.advCpm != null) set("[data-cpm]", "$" + j.advCpm);
+    }).catch(function () {});
     // contact: Telegram support link
     var tg = document.getElementById("tgs");
     if (tg) fetch("/api/site").then(function (r) { return r.json(); }).then(function (j) { if (j && j.site && j.site.tgSupport) { tg.href = j.site.tgSupport; tg.textContent = j.site.tgSupport.replace(/^https:\/\//, ""); tg.target = "_blank"; tg.rel = "noopener"; } }).catch(function () {});

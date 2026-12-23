@@ -130,9 +130,9 @@ function mount(app, store, cfg, h) {
   }
   async function doApi(B, chat, a, regen) {
     const info = short.keyInfo(a); let k = "";
-    if (!info.has || regen) k = await short.setNewKey(a);
+    if (!info.has || regen) k = await short.setNewKey(a); else k = short.keyOfAcct(a);      // v56: apni key bot me bhi dikhti hai
     const host = String(short.baseFor(a) || site()).replace(/^https?:\/\//, "");
-    const shown = k ? `<code>${k}</code>\n⚠️ ${L(a, "Ye key sirf abhi dikhegi — copy karke rakh lo.", "Shown only now — save it.")}` : `••••${esc(info.last4)} ${L(a, "(poori key sirf banate waqt dikhti hai)", "(full key is shown only once)")}`;
+    const shown = k ? `<code>${k}</code>\n🔒 ${L(a, "Key par tap karo, copy ho jayegi. Kisi ko mat do — is key se aapke account par link bante hain.", "Tap the key to copy. Keep it private.")}` : `••••${esc(info.last4)} ${L(a, "(purani key dikh nahi sakti — nayi banao)", "(old key can't be shown — make a new one)")}`;
     return B.send(chat, `🔑 <b>API key</b>\n${shown}\n\n🤖 <b>Movies bot:</b>\nSHORTLINK_URL = <code>${esc(host)}</code>\nSHORTLINK_API = ${L(a, "aapki key", "your key")}\n\n🌐 <code>${esc(site())}/api?api=KEY&amp;url=https://example.com</code>\n📘 API v1: <code>${esc(site())}/api/v1</code>`,
       [[{ text: L(a, "♻️ Nayi key banao", "♻️ New key"), callback_data: "m:apinew" }]]);
   }

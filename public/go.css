@@ -73,3 +73,19 @@ button.ghost{min-width:44px;height:44px;border-radius:12px;font-size:1.2rem;curs
 .card.warn{border:1px solid #f59e0b55;background:linear-gradient(180deg,#fff7e6,#fff)}
 .card.warn h2{margin:0 0 6px;color:#b45309;font-size:1.15rem}.card.warn p,.card.warn li{color:#4a3a12;line-height:1.55;font-size:.92rem}.card.warn ul{margin:6px 0 0;padding-left:18px}
 #tsw{margin:12px 0}
+
+/* v56: pehle chetavni popup, phir "link ready" (3 step), phir captcha */
+.bwd .dlgb ul{margin:8px 0 4px;padding-left:18px;font-size:.88rem;color:#4b4863}.bwd .dlgb li{margin:4px 0}.bwd .dlgb p{font-size:.92rem;margin:6px 0}
+.ready{text-align:center;padding:26px 18px 20px;position:relative;overflow:hidden;border-top:0}
+.ready::before{content:"";position:absolute;left:0;right:0;top:0;height:5px;background:linear-gradient(90deg,#6d28d9,#db2777,#22d3ee)}
+.rdic{width:104px;height:104px;margin:6px auto 14px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#6d28d9,#db2777);box-shadow:0 0 0 12px rgba(124,58,237,.10),0 18px 40px -12px rgba(219,39,119,.7);animation:rdp 2.4s ease-in-out infinite}
+.rdic span{font-size:2.6rem;filter:drop-shadow(0 2px 0 rgba(0,0,0,.15))}@keyframes rdp{50%{box-shadow:0 0 0 18px rgba(124,58,237,.06),0 18px 40px -12px rgba(219,39,119,.7)}}
+.rdok{display:inline-flex;align-items:center;gap:8px;margin:0 0 8px;padding:6px 14px;border-radius:99px;background:#dcfce7;color:#15803d;font-weight:800;font-size:.9rem}.rdok i{width:9px;height:9px;border-radius:50%;background:#16a34a}
+.rdh{font-size:1.55rem;margin:4px 0;background:linear-gradient(90deg,#5b21b6,#db2777);-webkit-background-clip:text;background-clip:text;color:transparent}
+.rdp{font-size:1rem}
+.chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:14px 0 6px}
+.chips span{display:inline-flex;align-items:center;gap:8px;padding:7px 14px 7px 7px;border-radius:99px;background:#f3f0ff;color:#5b5870;font-weight:700;font-size:.92rem}
+.chips b{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:#ddd6fe;color:#fff;font-size:.85rem}
+.chips span.on b{background:linear-gradient(135deg,#6d28d9,#db2777)}.chips span.on{color:#3b2a7a}.chips span.done b{background:#16a34a}
+.btn.big{min-height:60px;font-size:1.12rem;border-radius:99px;margin-top:16px}
+.rdsafe{margin:12px 0 0;color:#5b5870;font-size:.9rem}

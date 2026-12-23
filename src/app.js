@@ -334,7 +334,7 @@ function createApp(store, cfg) {
   });
   app.get(["/terms", "/terms/"], (req, res) => res.sendFile(path.join(__dirname, "..", "public", "terms.html"), { maxAge: "1h" }));
   // v51: Help Center, Contact, Privacy, Disclaimer, Report Abuse, About, Blog (updates) — ek jaisa header / footer
-  const PAGES = ["help", "contact", "privacy", "disclaimer", "report", "about", "blog", "status"];
+  const PAGES = ["guide", "help", "contact", "privacy", "disclaimer", "report", "about", "blog", "status"];
   app.get(PAGES.flatMap((p) => ["/" + p, "/" + p + "/"]), (req, res) => res.sendFile(path.join(__dirname, "..", "public", "pages", req.path.replace(/\//g, "") + ".html"), { maxAge: "10m" }));
   // v50.3: Monetag push service worker — site ki root par /sw.js (CSP nahi, warna importScripts ruk jata)
   const SWJS = (() => { const [d, z] = String(cfg.MONETAG_SW || "").split("|").map((x) => (x || "").trim());

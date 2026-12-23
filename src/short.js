@@ -266,8 +266,14 @@ function mount(app, store, cfg, h) {
   const newKey = () => crypto.randomBytes(20).toString("hex");
   const keyH = (k) => crypto.createHash("sha256").update("ak|" + k).digest("hex");
   const KC = new Map();
-  const keyInfo = (a) => ({ has: !!(a.apiKeyH || a.apiKey), last4: a.apiKey4 || (a.apiKey ? a.apiKey.slice(-4) : ""), at: a.apiKeyAt || 0 });
-  async function setNewKey(a) { const k = newKey(); KC.clear(); await store.updateAccount(a._id, { apiKeyH: keyH(k), apiKey4: k.slice(-4), apiKeyAt: Date.now(), apiKey: null }); return k; }
+  // v56: key ka taala-band (AES-256-GCM, chaabi APP_SECRET se) copy bhi — sirf login wala maalik "Dikhao" se dekh / copy kar sake. DB leak ho to bhi key nahi padhi jaati.
+  const EK = crypto.createHash("sha256").update("asb-apikey|" + cfg.SECRET).digest();
+  const kEnc = (k) => { const iv = crypto.randomBytes(12), c = crypto.createCipheriv("aes-256-gcm", EK, iv), x = Buffer.concat([c.update(k, "utf8"), c.final()]); return [iv, c.getAuthTag(), x].map((b) => b.toString("base64url")).join("."); };
+  const kDec = (s) => { try { const [iv, tg, x] = String(s || "").split(".").map((b) => Buffer.from(b, "base64url")); const d = crypto.createDecipheriv("aes-256-gcm", EK, iv); d.setAuthTag(tg); return Buffer.concat([d.update(x), d.final()]).toString("utf8"); } catch (e) { return ""; } };
+  const keyOfAcct = (a) => { const k = a && a.apiKeyE ? kDec(a.apiKeyE) : ""; return /^[a-f0-9]{40}$/.test(k) && keyH(k) === a.apiKeyH ? k : ""; };
+  const keyInfo = (a) => ({ has: !!(a.apiKeyH || a.apiKey), last4: a.apiKey4 || (a.apiKey ? a.apiKey.slice(-4) : ""), at: a.apiKeyAt || 0, canShow: !!keyOfAcct(a) });
+  async function setNewKey(a) { const k = newKey(); KC.clear(); await store.updateAccount(a._id, { apiKeyH: keyH(k), apiKeyE: kEnc(k), apiKey4: k.slice(-4), apiKeyAt: Date.now(), apiKey: null }); return k; }
+  const rlShow = limiter({ windowMs: 10 * 60e3, max: 20, key: (r) => "ks|" + ipOf(r) });
   app.get("/api/me/apikey", async (req, res) => {
     const a = await need(req, res); if (!a) return;
     const dc = await dayCount(a._id), c = a.apiCfg || {};
@@ -288,7 +294,13 @@ function mount(app, store, cfg, h) {
   });
   app.post("/api/me/apikey/revoke", rlMk, async (req, res) => {
     const a = await need(req, res); if (!a) return;
-    KC.clear(); await store.updateAccount(a._id, { apiKeyH: null, apiKey4: null, apiKey: null }); res.json({ ok: true });
+    KC.clear(); await store.updateAccount(a._id, { apiKeyH: null, apiKeyE: null, apiKey4: null, apiKey: null }); res.json({ ok: true });
+  });
+  app.post("/api/me/apikey/show", rlShow, async (req, res) => {        // v56: apni key dekho / copy karo (sirf login wala maalik)
+    const a = await need(req, res); if (!a) return;
+    res.set("Cache-Control", "no-store");
+    const k = keyOfAcct(a); if (!k) return res.status(404).json({ ok: false, error: a.apiKeyH ? "old_key" : "no_key" });
+    res.json({ ok: true, key: k });
   });
 
   // 🤖 public API — aam shortener format (movies bot me SHORTLINK_URL + SHORTLINK_API daalte hi chal jata hai)
@@ -453,7 +465,7 @@ function mount(app, store, cfg, h) {
   }
   const baseFor = (a) => (a && a.dom && (cfg.SHORT_DOMAINS || []).includes(a.dom) ? a.dom.replace(/\/$/, "") : cfg.PUBLIC_URL || "");    // v51: user ka chuna short domain
   const setBotUser = (u) => { if (u && u !== LBU) { LBU = u; rebuild(); } };
-  return { setApiUse: (f) => { API_USE = f; }, apiAcct, keyH, setNewKey, keyInfo, setLX: (x) => { LX = x; }, baseFor, reserved: (c) => RESERVED.has(String(c).toLowerCase()), clearCache: () => LC.clear(), pageRoute, baseOf, setBotUser, flush, CODE_RE, createLink, okUrl: (u) => okUrl(u, selfHosts, cfg.SHORT_BLOCK_DOMAINS), dropLink };
+  return { setApiUse: (f) => { API_USE = f; }, apiAcct, keyH, setNewKey, keyInfo, keyOfAcct, setLX: (x) => { LX = x; }, baseFor, reserved: (c) => RESERVED.has(String(c).toLowerCase()), clearCache: () => LC.clear(), pageRoute, baseOf, setBotUser, flush, CODE_RE, createLink, okUrl: (u) => okUrl(u, selfHosts, cfg.SHORT_BLOCK_DOMAINS), dropLink };
 }
 
 module.exports = { mount, captchaSvg, okUrl, CODE_RE };

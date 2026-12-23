@@ -48,7 +48,10 @@
   function usd(v) { v = Number(v || 0); return num(Math.round(v * PPU)) + " pts"; }
   function dol(v, d) { v = Number(v || 0); return "$" + v.toFixed(d == null ? 2 : d); }
   function num(v) { try { return Number(v || 0).toLocaleString("en-IN"); } catch (e) { return String(v || 0); } }
-  function copy(txt, msg) { (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(function () { toast(msg || "Copy ho gaya ✅"); }, function () { window.prompt("Copy karo:", txt); }); }
+  // v56: phone / Telegram browser me bhi copy chale — pehle clipboard, phir purana tareeka, phir haath se
+  function copyOld(txt) { var t = document.createElement("textarea"); t.value = txt; t.setAttribute("readonly", ""); t.style.position = "fixed"; t.style.top = "-1000px"; t.style.opacity = "0"; document.body.appendChild(t); t.focus(); t.select(); try { t.setSelectionRange(0, txt.length); } catch (e) {} var ok = false; try { ok = document.execCommand("copy"); } catch (e) {} t.remove(); return ok; }
+  function copy(txt, msg) { txt = String(txt == null ? "" : txt); if (!txt) return; var done = function () { toast(msg || "Copy ho gaya ✅"); }, bad = function () { if (copyOld(txt)) done(); else window.prompt("Copy karo:", txt); };
+    try { if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(txt).then(done, bad); else bad(); } catch (e) { bad(); } }
   /* v3: share = WhatsApp / Telegram / Copy — ek tap me (jitna zyada share, utne views) */
   function share(txt, url) {
     var msg = txt + " " + url, old = document.querySelector(".shs3"); if (old) old.remove();
@@ -246,7 +249,7 @@
       h("footer", { class: "lfoot f4" }, h("div", { class: "in" },
         h("div", null, logoEl(), h("p", { class: "mu sm", "data-site": "footer" }, "Link chhota karo. Share karo. Kamao."), h("a", { class: "tgs", href: "#ways", "data-site": "tgSupport" }, "✈️ Telegram")),
         h("div", null, h("b", null, "Product"), h("a", { href: "#/signup" }, "Short link"), h("a", { href: "#ways" }, "Telegram bot"), h("a", { href: "#ways" }, "API"), h("a", { href: "#pub" }, "Publisher"), h("a", { href: "#adv" }, "Advertiser")),
-        h("div", null, h("b", null, "Company"), h("a", { href: "/about" }, "About"), h("a", { href: "/blog" }, "Blog / Updates"), h("a", { href: "/help" }, "Help Center"), h("a", { href: "/contact" }, "Contact"), h("a", { href: MAIN_SITE }, "ASB Rewards")),
+        h("div", null, h("b", null, "Company"), h("a", { href: "/about" }, "About"), h("a", { href: "/blog" }, "Blog / Updates"), h("a", { href: "/guide" }, "Kaise use karein"), h("a", { href: "/help" }, "Help Center"), h("a", { href: "/contact" }, "Contact"), h("a", { href: MAIN_SITE }, "ASB Rewards")),
         h("div", null, h("b", null, "Legal"), h("a", { href: "/terms" }, "Terms & rules"), h("a", { href: "/privacy" }, "Privacy Policy"), h("a", { href: "/disclaimer" }, "Disclaimer"), h("a", { href: "/report" }, "Report Abuse"))),
         h("div", { class: "in cp" }, "© " + new Date().getFullYear() + " ASB Rewards · ASB Links · Copyright by @asbhaibsr"))]);
     if (X.applySite) X.applySite(app);

@@ -421,3 +421,7 @@ body{font-size:1rem;line-height:1.55}
 .asbfam>b{display:block;font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;margin-bottom:10px;color:var(--tx)}
 .asbfr{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}.asbfr a{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:99px;border:1px solid var(--bd);background:var(--s1);color:var(--tx);text-decoration:none;font-size:.82rem;font-weight:600}
 .asbfr a:hover{border-color:var(--pu)}.asbfam small{display:block;margin-top:10px;font-size:.72rem}
+
+/* v56: Kaise use karein */
+.gd section{margin:22px 0;padding:16px;border:1px solid var(--bd);border-radius:var(--r);background:var(--s1)}.gd h2{margin:0 0 8px;font-size:1.12rem}.gd li{margin:6px 0;line-height:1.5}.gd code{background:var(--s2);padding:1px 6px;border-radius:6px;font-size:.85em;word-break:break-all}
+.gdn{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}.gdn a{padding:6px 12px;border-radius:99px;border:1px solid var(--bd);text-decoration:none;color:var(--tx);font-size:.85rem;background:var(--s1)}

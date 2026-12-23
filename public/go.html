@@ -11,7 +11,7 @@
 <meta property="og:title" content="🔗 ASB Links — link kholne ke liye tap karo">
 <meta property="og:description" content="Ek chhota code likho aur aapka link khul jayega.">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/go.css?v=55">
+<link rel="stylesheet" href="/go.css?v=56">
 </head>
 <body>
 <div class="sky" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -21,6 +21,17 @@
 </header>
 
 <main id="main">
+  <!-- v56: 1) "Link ready" — 3 step (Continue → Captcha → Get Link) -->
+  <section class="card ready" id="ready" hidden>
+    <div class="rdic" aria-hidden="true"><span>🔗</span></div>
+    <p class="rdok"><i></i> Link mil gaya!</p>
+    <h1 class="rdh" id="rdt">Aapka link taiyaar hai</h1>
+    <p class="mu rdp">3 aasaan step me apni manzil tak pahuncho.</p>
+    <div class="chips" id="chips"><span class="on" data-n="1"><b>1</b> Continue</span><span data-n="2"><b>2</b> Captcha</span><span data-n="3"><b>3</b> Get Link</span></div>
+    <button type="button" class="btn big" id="go0" disabled>⏳ Link aa raha hai…</button>
+    <p class="rdsafe">🛡 Safe &amp; secure redirect</p>
+  </section>
+
   <!-- sabse upar: hamari site + kaisi kamai -->
   <section class="about">
     <div class="ab1"><b>🔗 ASB Links</b><span>Link chhota karo · share karo · <em>har asli visit par kamao</em></span></div>
@@ -33,17 +44,6 @@
   </section>
 
   <div class="steps" id="steps" aria-label="Steps"></div>
-
-  <!-- v51: ad ki chetavani — koi ad dabana zaroori nahi -->
-  <section class="card warn" id="bwc">
-    <h2>⚠️ Before You Continue!</h2>
-    <p>Is page par ads ho sakte hain. <b>Kisi ad par click karna zaroori nahi hai</b> — aapka link sirf neeche ke button se khulta hai.</p>
-    <ul>
-      <li>Galti se ad khul jaye ya naya tab aa jaye to us tab ko <b>band karo</b> aur is tab par wapas aao.</li>
-      <li>Phone par: <b>Back</b> button dabao — ye page wahin milega, timer chalta rehta hai.</li>
-      <li>Koi page "virus mila", "inaam jeeta" ya app install bole — wo ad hai, use chhod do.</li>
-    </ul>
-  </section>
 
   <!-- v51: password wala link -->
   <section class="card step" id="spw" hidden>
@@ -112,6 +112,19 @@
   <small>Ye link kisi user ne banaya hai. Andar ki cheez ki zimmedari us user ki hai. Galat ya chori ka content ho to report karo.</small>
 </footer>
 
+<!-- v56: sabse pehle chetavni — koi ad dabana zaroori nahi -->
+<div class="dlg bwd" id="bwc" role="dialog" aria-modal="true" aria-labelledby="bwct">
+  <div class="dlgb">
+    <h3 id="bwct">⚠️ Before You Continue!</h3>
+    <p>Is page par ads ho sakte hain. <b>Kisi ad par click karna zaroori nahi hai</b> — aapka link sirf hamare button se khulta hai.</p>
+    <ul>
+      <li>Galti se ad khul jaye ya naya tab aa jaye to us tab ko <b>band karo</b> aur is tab par wapas aao.</li>
+      <li>Phone par: <b>Back</b> button dabao — ye page wahin milega.</li>
+      <li>Koi page "virus mila", "inaam jeeta" ya app install bole — wo ad hai, use chhod do.</li>
+    </ul>
+    <button type="button" class="btn" id="bwok">✅ Samajh gaya — aage badho</button>
+  </div>
+</div>
 <div class="dlg" id="rep" hidden role="dialog" aria-modal="true" aria-labelledby="rept">
   <div class="dlgb">
     <h3 id="rept">🚩 Link report karo</h3>
@@ -125,6 +138,6 @@
   </div>
 </div>
 <script type="application/json" id="cfg">__CFG__</script>
-<script src="/go.js?v=55" defer></script>
+<script src="/go.js?v=56" defer></script>
 </body>
 </html>

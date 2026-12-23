@@ -42,7 +42,8 @@
       .catch(function () { clearTimeout(tm); if (tries < 3) return new Promise(function (ok) { setTimeout(ok, 1500); }).then(function () { return call(method, path, body, tries + 1); }); return { ok: false, error: "network" }; });
   }
   function setCap(svg, tok) { TOKEN = tok || TOKEN; if (svg) $("capimg").src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg); $("ans").value = ""; }
-  function fail(msg) { $("ttl").textContent = msg; $("e1").textContent = ""; $("go1").disabled = true; $("ans").disabled = true; $("newcap").disabled = true; [].forEach.call(document.querySelectorAll(".cap,.f,#ans"), function (x) { x.hidden = true; }); }
+  var STAGE = 0;          // v56: 0 = "link ready" card, 1 = captcha, 2 = intezaar
+  function fail(msg) { if (P === 1 && STAGE === 0) { $("rdt").textContent = msg; $("go0").hidden = true; [].forEach.call(document.querySelectorAll(".rdok,.rdp,.chips,.rdic"), function (x) { x.hidden = true; }); } $("ttl").textContent = msg; $("e1").textContent = ""; $("go1").disabled = true; $("ans").disabled = true; $("newcap").disabled = true; [].forEach.call(document.querySelectorAll(".cap,.f,#ans"), function (x) { x.hidden = true; }); }
 
   function start(again) {
     if (!code) { fail("Link sahi nahi hai"); return; }
@@ -59,14 +60,16 @@
       }
       WAIT = r.wait || WAIT;
       $("ttl").textContent = r.title ? "🔗 " + r.title : "🔗 Aapka link taiyaar hai";
-      setCap(r.captcha, r.token); $("go1").disabled = false; $("spw").hidden = true; $("s1").hidden = false;
+      setCap(r.captcha, r.token); $("go1").disabled = false; $("spw").hidden = true;
+      if (P === 1 && STAGE === 0) { $("ready").hidden = false; if (r.title) $("rdt").textContent = "🔗 " + r.title; $("go0").disabled = false; $("go0").textContent = "🔗 Continue to Link ➜"; $("go0").classList.add("go"); return; }
+      $("s1").hidden = false;
       try { $("ans").focus({ preventScroll: true }); } catch (e) {}
     });
   }
   /* v51: password wala link */
   var LPW = "";
   function askPw(r) {
-    $("s1").hidden = true; $("spw").hidden = false; if (r.title) $("pwt").textContent = "🔒 " + r.title;
+    $("s1").hidden = true; $("ready").hidden = true; $("spw").hidden = false; STAGE = 1; if (r.title) $("pwt").textContent = "🔒 " + r.title;
     $("epw").textContent = r.error === "wrong_password" ? "❌ Password galat hai" : ""; LPW = ""; try { $("pwi").focus(); } catch (e) {}
   }
   $("gopw").addEventListener("click", function () { var v = $("pwi").value; if (!v) { $("epw").textContent = "Password likho"; return; } LPW = v; start(); });
@@ -87,7 +90,7 @@
     });
   }
   function step2(w) {
-    if (P === 1) $("k2").textContent = "Step 2 / 2";
+    STAGE = 2; if (P === 1) $("k2").textContent = PAGES > 1 ? "Step 3 / 3" : "Step 3 / 3 · Get Link";
     $("s1").hidden = true; $("s2").hidden = false; $("s2").classList.add("pop"); try { $("s2").scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) {}
     var end = Date.now() + w * 1000, arc = $("arc"), L = 2 * Math.PI * 52; arc.style.strokeDasharray = L;
     (function tick() {
@@ -200,8 +203,17 @@
   $("newcap").addEventListener("click", function () { start(true); });
   $("go2").addEventListener("click", next);
   steps(); tour(); $("r1").textContent = "$" + (CFG.rate || 2);
-  if (P === 1) { $("s1").hidden = false; $("k1").textContent = "Step 1 / " + (PAGES > 1 ? PAGES : 2) + " · Captcha"; start(); }
+  if (P === 1) {          // v56: pehle chetavni popup -> "Link ready" (Continue) -> captcha -> intezaar -> link
+    $("steps").hidden = true; $("ready").hidden = false; $("k1").textContent = "Step 2 / 3 · Captcha"; $("k2").textContent = "Step 3 / 3 · Get Link";
+    $("bwok").addEventListener("click", function () { $("bwc").hidden = true; try { $("go0").focus({ preventScroll: true }); } catch (e) {} });
+    $("go0").addEventListener("click", function () {
+      if ($("go0").disabled) return; STAGE = 1; sfx(true); $("ready").hidden = true; $("s1").hidden = false; $("s1").classList.add("pop");
+      try { $("s1").scrollIntoView({ behavior: "smooth", block: "center" }); $("ans").focus({ preventScroll: true }); } catch (e) {}
+    });
+    start();
+  }
   else {
+    $("bwc").hidden = true;
     var st = load();
     if (!st) { location.replace(pageUrl(1)); return; }
     TOKEN = st.t; $("ttl").textContent = ""; $("k2").textContent = "Step " + P + " / " + PAGES;
