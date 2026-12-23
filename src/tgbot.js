@@ -83,7 +83,7 @@ function mount(app, store, cfg, h) {
     `🔗 <b>ASB Links: Short &amp; Earn</b>\n\nNamaste ${esc(a.name)}! Koi bhi link bhejo — turant short link milega. Har asli visit par kamai: <b>1,000 visits = $${cfg.SHORT_PER_1000_USD}</b>.\n\n✨ <b>Kya kar sakte ho</b>\n• Ek message me kai link — sab ek saath short\n• Channel ka post forward karo — uske saare link short\n• Roz ke visits aur kamai: /stats\n• UPI / Paytm / PayPal par withdraw\n• API key — movies bot / website ke liye\n• Dost laao, unki kamai ka ${cfg.REF_PCT}% aapko\n\n🛡 Naqli click (bot, VPN, khud khol-na) ki kamai nahi ginti. Chori ki movie / 18+ / scam link mana hain.`,
     `🔗 <b>ASB Links: Short &amp; Earn</b>\n\nHi ${esc(a.name)}! Send any link and get a short link instantly. Earn on every real visit: <b>1,000 visits = $${cfg.SHORT_PER_1000_USD}</b>.\n\n✨ <b>What you can do</b>\n• Many links in one message — all shortened\n• Forward a channel post — every link shortened\n• Daily visits and earnings: /stats\n• Withdraw to UPI / Paytm / PayPal\n• API key for your bot or website\n• Invite friends, get ${cfg.REF_PCT}% of their earnings\n\n🛡 Fake clicks (bots, VPN, self clicks) don't count. Pirated / 18+ / scam links are not allowed.`);
   const HELP = (a) => L(a,
-    `❓ <b>Madad</b>\n\n• Link bhejo → short link · kai link ek saath bhi\n• Channel post forward karo → saare link short\n• <code>/short link | title</code> — title ke saath\n• /account · /balance · /stats · /links · /toplinks · /history\n• /withdraw 5 · /setpay upi id@upi\n• /referral · /api · /website · /login\n• /link CODE — website account jodo (Profile → Telegram jodo) · /disconnect\n• /support aapki baat — ticket · /ticket ID text — jawab\n• /language · /settings · /privacy\n\n📜 Rules: ${site() ? site() + "/terms" : "/terms"}`,
+    `❓ <b>Madad</b>\n\n• Link bhejo → short link · kai link ek saath bhi\n• Channel post forward karo → saare link short\n• <code>/short link | title</code> — title ke saath\n• /account · /balance · /stats · /links · /toplinks · /history\n• /withdraw 5 · /setpay upi id@upi\n• /referral · /api · /website · /login · /reset (password bhool gaye)\n• /link CODE — website account jodo (Profile → Telegram jodo) · /disconnect\n• /support aapki baat — ticket · /ticket ID text — jawab\n• /language · /settings · /privacy\n\n📜 Rules: ${site() ? site() + "/terms" : "/terms"}`,
     `❓ <b>Help</b>\n\n• Send a link → short link · many at once too\n• Forward a channel post → all links shortened\n• <code>/short link | title</code> — with a title\n• /account · /balance · /stats · /links · /toplinks · /history\n• /withdraw 5 · /setpay upi id@upi\n• /referral · /api · /website · /login\n• /link CODE — connect your website account (Profile → Connect Telegram) · /disconnect\n• /support your message — ticket · /ticket ID text — reply\n• /language · /settings · /privacy\n\n📜 Rules: ${site() ? site() + "/terms" : "/terms"}`);
 
   /* ================= user actions ================= */
@@ -124,7 +124,7 @@ function mount(app, store, cfg, h) {
     }
     const r = await acc.withdrawCore(a, Number(String(arg).replace(/[$,\s]/g, "")));
     if (r.ok) return B.send(chat, L(a, `✅ <b>Withdraw request bhej di</b>: ${pts(r.row.usd)} (${dol(r.row.usd)}) · ${esc(r.row.method)}\n24–48 ghante me payment. Status update yahin aayega.`, `✅ <b>Withdraw requested</b>: ${dol(r.row.usd)} · ${esc(r.row.method)}\nPaid in 24–48 hours. You'll get updates here.`));
-    const why = { phone_lock: "📱 Is phone se pehle doosre account ka withdraw ho chuka hai. Website par Withdraw kholo — wahan ₹40 se unlock ka tareeka hai.", verify_email: "📧 Pehle website par email verify karo.",
+    const why = { phone_lock: "📱 Is phone se pehle doosre account ka withdraw ho chuka hai. Website par Withdraw kholo — wahan ₹40 se unlock ka tareeka hai.", 
       below_min: `Kam se kam $${cfg.MIN_WITHDRAW_USD} (${pts(cfg.MIN_WITHDRAW_USD)}) chahiye. Abhi ${pts(m.available)}.`, low_balance: "Itna balance nahi hai.", too_many_pending: "Pehle wali 2 request abhi pending hain.", bad_amount: "Amount sahi likho, jaise /withdraw 5", maintenance: "🛠 Abhi maintenance chal raha hai." };
     return B.send(chat, "⚠️ " + (why[r.error] || r.error));
   }
@@ -158,7 +158,7 @@ function mount(app, store, cfg, h) {
     const all = (await store.listByAcct(a._id)).filter((p) => p.kind === "short"), base = short.baseFor(a) || site();
     const rows = (top ? all.slice().sort((x, y) => (y.views || 0) - (x.views || 0)) : all).slice(0, 10);
     if (!rows.length) return B.send(chat, L(a, "📂 Abhi koi link nahi — koi link bhejo.", "📂 No links yet — send me a link."));
-    return B.send(chat, (top ? "🏆 <b>Top links</b>" : L(a, "📂 <b>Aapke naye links</b>", "📂 <b>Your latest links</b>")) + ` (${all.length})\n\n` + rows.map((p, i) => `${i + 1}. ${esc(base + "/" + p._id)}${p.off ? " ⏸" : ""}\n   ${esc((p.title || p.link).slice(0, 40))} — ✅ ${p.views || 0} · 👆 ${p.clicks || 0}`).join("\n"),
+    return B.send(chat, (top ? "🏆 <b>Top links</b>" : L(a, "📂 <b>Aapke naye links</b>", "📂 <b>Your latest links</b>")) + ` (${await store.countLinks(a._id)})\n\n` + rows.map((p, i) => `${i + 1}. ${esc(base + "/" + p._id)}${p.off ? " ⏸" : ""}\n   ${esc((p.title || p.link).slice(0, 40))} — ✅ ${p.views || 0} · 👆 ${p.clicks || 0}`).join("\n"),
       site() ? [[{ text: L(a, "🌐 Sab links website par", "🌐 All links on website"), callback_data: "m:login" }]] : null);
   }
   async function doHistory(B, chat, a) {
@@ -170,7 +170,7 @@ function mount(app, store, cfg, h) {
     return B.send(chat, t);
   }
   async function doAccount(B, chat, a) {
-    const m = await acc.money(a), links = (await store.listByAcct(a._id)).filter((p) => p.kind === "short").length;
+    const m = await acc.money(a), links = await store.countLinks(a._id);
     return B.send(chat, `👤 <b>${esc(a.name)}</b>\n🆔 <code>${a._id}</code>\n${/@t\.links$/.test(a.email) ? L(a, "🌐 Website account: nahi juda (website Profile → Telegram jodo, phir /link CODE)", "🌐 Website: not connected") : "📧 " + esc(a.email.replace(/^(.{2}).*@/, "$1***@"))}\n📅 ${new Date(a.createdAt).toLocaleDateString("en-IN")}\n🔗 Links: ${links}\n💰 ${pts(m.available)}\n💳 ${a.pay ? esc(acc.METHODS[a.pay.method] || a.pay.method) : "—"}\n🌐 ${a.lang === "en" ? "English" : "Hinglish"}`, MENU(a));
   }
   async function replyShort(B, chat, a, r, whole) {
@@ -199,10 +199,10 @@ function mount(app, store, cfg, h) {
     const user = async (id) => (/^\d{4,15}$/.test(id) ? await store.getAccountByTg(Number(id)) : await store.getAccount(id));
     if (c === "admin") { const o = await store.publicStats(); return B.send(chat, `🛠 <b>Admin</b> (${role})\n👥 ${o.creators} users · 🔗 ${o.links} links · 👁 ${o.views} visits\n${h.adminUrl && role === "owner" ? "🔐 Panel: " + esc(h.adminUrl()) + "\n" : ""}\n/sstats /users /user ID /search naam /ban ID /unban ID\n/alinks /link CODE /disable CODE /enable CODE\n/withdrawals /approve ID /paid ID /reject ID wajah /adjust ID 1.5 wajah\n/tickets /reply ID text /close ID\n/broadcast text /maintenance on|off /logs /health /backup /staff /bots`); }
     if (c === "sstats") {
-      const o = await store.publicStats(), rows = await store.col("lstat").find({ day: dayKey(Date.now()) }, { limit: 20000 }), pend = await store.adminWithdrawals("pending");
-      return B.send(chat, `📊 <b>Site stats</b>\n👥 Users: ${o.creators}\n🔗 Links: ${o.links}\n👁 Kul visits: ${o.views}\n📅 Aaj: ${rows.reduce((x, r) => x + (r.v || 0), 0)} visits · ${rows.reduce((x, r) => x + (r.c || 0), 0)} clicks\n💸 Pending withdraw: ${pend.length} ($${pend.reduce((x, w) => x + w.usd, 0).toFixed(2)})`);
+      const o = await store.publicStats(), t = (await store.col("astat").sum({ day: dayKey(Date.now()) }, null, ["v", "c"]))[0] || {}, pend = await store.adminWithdrawals("pending");
+      return B.send(chat, `📊 <b>Site stats</b>\n👥 Users: ${o.creators}\n🔗 Links: ${o.links}\n👁 Kul visits: ${o.views}\n📅 Aaj: ${t.v || 0} visits · ${t.c || 0} clicks\n💸 Pending withdraw: ${pend.length} ($${pend.reduce((x, w) => x + w.usd, 0).toFixed(2)})`);
     }
-    if (c === "users") { const n = await store.countAccounts({}); const recent = (await store.allAccounts({}, { limit: 100000 })).sort((x, y) => y.createdAt - x.createdAt).slice(0, 10); return B.send(chat, `👥 <b>${n} users</b>\nNaye:\n` + recent.map((a) => `• <code>${a._id}</code> ${esc(a.name)}${a.tg ? " · tg" : ""}${a.banned ? " 🚫" : ""}`).join("\n")); }
+    if (c === "users") { const n = await store.countAccounts({}); const recent = await store.recentAccounts(10); return B.send(chat, `👥 <b>${n} users</b>\nNaye:\n` + recent.map((a) => `• <code>${a._id}</code> ${esc(a.name)}${a.tg ? " · tg" : ""}${a.banned ? " 🚫" : ""}`).join("\n")); }
     if (c === "search") { if (arg.length < 2) return B.send(chat, "/search naam ya email"); const rows = await store.allAccounts(/@/.test(arg) ? { email: arg.toLowerCase() } : { name: { $regex: arg.replace(/[^\p{L}\p{N} ]/gu, ""), $options: "i" } }, { limit: 10 }); return B.send(chat, rows.length ? rows.map((a) => `• <code>${a._id}</code> ${esc(a.name)} · ${esc(a.email)}`).join("\n") : "Kuch nahi mila"); }
     if (c === "user") { const a = await user(arg); if (!a) return B.send(chat, "User nahi mila"); const m = await acc.money(a); return B.send(chat, `👤 <b>${esc(a.name)}</b> <code>${a._id}</code>\n📧 ${esc(a.email)}\n🤖 tg: ${a.tg || "—"}\n📅 ${new Date(a.createdAt).toLocaleString("en-IN")}\n💰 available $${m.available} · earned $${m.earned} · withdrawn $${m.withdrawn}\n👁 visits ${m.linkVisits}\n${a.banned ? "🚫 BANNED" : "✅ active"}${a.refFlag ? "\n🚩 referral flag" : ""}`); }
     if (c === "ban" || c === "unban") { const id = arg.split(/\s+/)[0], note = arg.slice(id.length).trim(); const a = await user(id); if (!a) return B.send(chat, "User nahi mila");
@@ -300,6 +300,8 @@ function mount(app, store, cfg, h) {
         if (c === "refer" || c === "referral") return doRef(B, chat, a);
         if (c === "settings") return doSet(B, chat, a);
         if (c === "login") return doLogin(B, chat, a);
+        if (c === "reset") { if (!site()) return B.send(chat, "Website ka address set nahi hai."); if (/@t\.links$/.test(a.email)) return B.send(chat, L(a, "Ye bot account hai — password ki zaroorat nahi. Website kholne ke liye /login.", "This is a bot account — use /login to open the website."));
+          return B.send(chat, L(a, "🔑 <b>Naya password</b> banane ke liye button dabao (30 min, kisi ko mat bhejo):", "🔑 Tap to set a new password (30 min, don't share):"), [[{ text: "🔑 Naya password", url: acc.AX.resetLink(a) }]]); }
         if (c === "account") return doAccount(B, chat, a);
         if (c === "links") return doLinks(B, chat, a);
         if (c === "toplinks") return doLinks(B, chat, a, true);
@@ -345,8 +347,8 @@ function mount(app, store, cfg, h) {
   async function userMsg(tgId, html, kb) { const B = primary(); if (!B || !B.on || !B.ok) return false; const j = await B.send(tgId, html, kb); return !!j.ok; }
   const BQ = []; let bRunning = false;
   async function broadcast(html) {
-    const users = (await store.allAccounts({ tg: { $exists: true }, banned: false }, { limit: 200000 })).filter((a) => a.tg);
-    users.forEach((a) => BQ.push([a.tg, html]));
+    const users = []; await store.eachAccount({ tg: { $gt: 0 }, banned: { $ne: true } }, (a) => { if (a.tg) users.push(a.tg); }, { tg: 1 });
+    users.forEach((t) => BQ.push([t, html]));
     if (!bRunning) { bRunning = true; (async () => { while (BQ.length) { const [t, x] = BQ.shift(); await userMsg(t, x).catch(() => {}); await new Promise((r) => setTimeout(r, 60)); } bRunning = false; })(); }
     return users.length;
   }
@@ -359,7 +361,7 @@ function mount(app, store, cfg, h) {
     res.json({ ok: true }); if (B.on) onUpdate(B, req.body || {});
   });
   const CMDS = [["start", "Bot shuru karo"], ["short", "Link chhota karo"], ["links", "Mere links"], ["stats", "Visits aur kamai"], ["balance", "Balance"], ["withdraw", "Paise nikalo"], ["history", "Kamai ka hisaab"],
-    ["referral", "Dost laao"], ["account", "Mera account"], ["api", "API key"], ["support", "Support ticket"], ["website", "Website"], ["login", "Dashboard kholo"], ["settings", "Settings"], ["language", "Bhasha / Language"], ["help", "Madad"]];
+    ["referral", "Dost laao"], ["account", "Mera account"], ["api", "API key"], ["support", "Support ticket"], ["website", "Website"], ["login", "Dashboard kholo"], ["reset", "Password bhool gaye"], ["settings", "Settings"], ["language", "Bhasha / Language"], ["help", "Madad"]];
   async function startBot(B) {
     const me = await B.api("getMe");
     if (me.ok && cfg.MAIN_BOT_USERNAME && String(me.result.username || "").toLowerCase() === cfg.MAIN_BOT_USERNAME.toLowerCase()) {
@@ -440,8 +442,8 @@ function mount(app, store, cfg, h) {
   }
   async function digest(kind) {
     const now = Date.now(), days = kind === "weekly" ? 7 : 1, from = dayKey(now - (days - 1) * DAY);
-    const rows = await store.col("lstat").find({ day: { $gte: from } }, { limit: 200000 });
-    const per = new Map(); rows.forEach((r) => { if (r.acct) per.set(r.acct, (per.get(r.acct) || 0) + (r.v || 0)); });
+    const rows = await store.col("astat").sum({ day: { $gte: from } }, "acct", ["v"]);
+    const per = new Map(); rows.forEach((r) => { if (r._id) per.set(r._id, r.v || 0); });
     let n = 0;
     for (const [acct, v] of per) {
       if (!v) continue; const a = await store.getAccount(acct); if (!a || !a.tg || a.banned || (a.np && a.np[kind] === false)) continue;

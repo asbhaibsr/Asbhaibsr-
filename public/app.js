@@ -52,7 +52,7 @@
     var box = h("div", { class: "shs3b" }, h("b", null, "📤 Kahan share karein?"), h("small", null, "Jitne zyada log dekhenge, utni zyada kamai 💸"),
       h("a", { class: "btn full wa", href: "https://wa.me/?text=" + encodeURIComponent(msg), target: "_blank", rel: "noopener" }, "🟢 WhatsApp"),
       h("a", { class: "btn full tg", href: "https://t.me/share/url?url=" + encodeURIComponent(url) + "&text=" + encodeURIComponent(txt), target: "_blank", rel: "noopener" }, "✈️ Telegram"),
-      h("button", { class: "btn full ghost", on: { click: function () { copy(msg); close(); } } }, "📋 Copy (Instagram / YouTube bio ke liye)"),
+      h("button", { class: "btn full ghost", on: { click: function () { copy(msg); close(); } } }, "📋 Copy (bio / description ke liye)"),
       navigator.share ? h("button", { class: "btn full ghost", on: { click: function () { navigator.share({ text: txt, url: url }).catch(function () {}); close(); } } }, "➕ Aur apps") : null,
       h("p", { class: "mu sm" }, "💡 Tip: Status / group me photo ke saath link daalo — log zyada kholte hain."));
     bg.appendChild(box); document.body.appendChild(bg);
@@ -155,7 +155,7 @@
     qu.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); quick(); } });
     var rateTxt = h("b", null, "$2"), n1 = h("b", null, "—"), n2 = h("b", null, "—"), n3 = h("b", null, "—");
     // slideshow (Asad ki 3 photo: img/ln_slide1..3.webp)
-    var SL = [["ln_slide1", "Link chhota karo, har visit par kamao", "Koi bhi link — YouTube, Telegram, file, app"], ["ln_slide2", "1,000 visits = $2", "UPI · Paytm · PayPal · Bank · USDT"], ["ln_slide3", "Telegram bot + API se link banao", "Movies bot me bhi chalta hai"]];
+    var SL = [["ln_slide1", "Link chhota karo, har visit par kamao", "Koi bhi link — video, channel, file, app"], ["ln_slide2", "1,000 visits = $2", "UPI · Bank · wallet · USDT"], ["ln_slide3", "Telegram bot + API se link banao", "Movies bot me bhi chalta hai"]];
     var track = h("div", { class: "sltr" }), dots = h("div", { class: "sld" }), cur = 0, timer = 0;
     SL.forEach(function (x, i) {
       track.appendChild(h("div", { class: "sls s" + (i + 1) }, photo(x[0], "slp", h("div", null, h("b", null, x[1]), h("span", null, x[2])))));
@@ -184,12 +184,12 @@
         h("div", { class: "rc main" }, h("small", null, "SHORT LINK RATE"), rv, rp, h("p", null, "Ek network se ek link par 24 ghante me 1 visit ginti hai. Bot, VPN, khud ke click nahi ginte.")),
         h("div", { class: "rc" }, h("small", null, "VISITOR KO"), h("b", null, "Sirf 1 page"), h("p", null, "Captcha code + 15 second, phir Continue. Kam page = kam log beech me chhodte hain = aapke zyada visits poore hote hain.")),
         h("div", { class: "rc" }, h("small", null, "REFERRAL"), rref, h("p", null, "Dost ki kamai ka itna hissa aapko alag se — dost ka kuch nahi katta.")),
-        h("div", { class: "rc" }, h("small", null, "KAM SE KAM WITHDRAW"), rmin, h("p", null, "UPI, Paytm, PayPal, Bank (IMPS) ya USDT. Request ke 24–48 ghante me."))),
+        h("div", { class: "rc" }, h("small", null, "KAM SE KAM WITHDRAW"), rmin, h("p", null, "UPI, wallet, Bank (IMPS) ya USDT. Request ke 24–48 ghante me."))),
       h("p", { class: "note2" }, "💡 Rate kam kyun nahi hai? Bahut si sites 3–5 page aur lambe timer dikhati hain, isliye kaafi log link khulne se pehle hi chale jaate hain. Hum visitor ko sirf 1 page dikhate hain, isliye zyada visit poore hote hain aur har visit ki kamai aapko milti hai.")));
 
     // kaise
     var how = h("section", { class: "lsec alt", id: "how" }, h("div", { class: "in" }, h("p", { class: "kick2" }, "3 aasan step"), h("h2", null, "Kaise kaam karta hai"),
-      h("div", { class: "steps4" }, [["up2_upload", "1. Link daalo", "Koi bhi https link paste karo, chaho to apna naam (alias) rakho."], ["up2_share", "2. Share karo", "WhatsApp, Instagram, Telegram, YouTube ya apne bot me."], ["up2_earn", "3. Kamao", "Visitor captcha + 15 sec ke baad link kholta hai — 1 asli visit."]].map(function (x) {
+      h("div", { class: "steps4" }, [["up2_upload", "1. Link daalo", "Koi bhi https link paste karo, chaho to apna naam (alias) rakho."], ["up2_share", "2. Share karo", "Apne group, channel, status, bio ya apne bot me."], ["up2_earn", "3. Kamao", "Visitor captcha + 15 sec ke baad link kholta hai — 1 asli visit."]].map(function (x) {
         var im = new Image(); im.src = "/img/" + x[0] + ".webp?v=1"; im.alt = ""; im.loading = "lazy"; return h("div", { class: "s4" }, im, h("b", null, x[1]), h("p", null, x[2])); }))));
 
     // 3 tareeke
@@ -198,7 +198,7 @@
       h("div", { class: "wgrid" },
         h("div", { class: "wc" }, h("i", null, "🌐"), h("b", null, "Website dashboard"), h("p", null, "Link banao, naam rakho, roz ke visits aur kamai dekho, withdraw karo."), h("a", { class: "lbtn ghost", href: "#/signup" }, "Account banao")),
         h("div", { class: "wc" }, h("i", null, "🤖"), h("b", null, "Telegram bot"), h("p", null, "Bot ko link bhejo — turant short. Kai link ek saath, channel post forward karo, /stats, /withdraw."), botA),
-        h("div", { class: "wc" }, h("i", null, "🔑"), h("b", null, "Developer API"), h("p", null, "GPLinks jaisa format — movies / file bot me SHORTLINK_URL aur API key daalo, har link apne aap short."), h("a", { class: "lbtn ghost", href: "#/signup" }, "API key lo")))));
+        h("div", { class: "wc" }, h("i", null, "🔑"), h("b", null, "Developer API"), h("p", null, "Aam shortener API format — movies / file bot me SHORTLINK_URL aur API key daalo, har link apne aap short."), h("a", { class: "lbtn ghost", href: "#/signup" }, "API key lo")))));
     fetch("/api/bot").then(function (r) { return r.json(); }).then(function (b) { if (b && b.username) { botA.href = "https://t.me/" + b.username; botA.target = "_blank"; botA.rel = "noopener"; botA.textContent = "@" + b.username; } else botA.textContent = "Bot jald aa raha hai"; }).catch(function () { botA.textContent = "Bot jald aa raha hai"; });
 
     // publisher + advertiser
@@ -206,7 +206,7 @@
       photo("ln_pub", "secp", h("div", null, h("b", null, "🌐 Apni website se bhi kamao"))),
       h("div", null, h("p", { class: "kick2 l" }, "Publisher"), h("h2", { class: "l" }, "Apni website par ASB Links lagao"),
         h("p", { class: "mu" }, "Aapki website / blog par jo bhi download ya bahar wala link hai, wo apne aap ASB Links short link ban jaata hai — aapko ek-ek link banana nahi padta."),
-        h("ul", { class: "ck" }, h("li", null, "Full Page Script: 2 line code site me daalo, saare link apne aap short"), h("li", null, "Quick link: /st?api=KEY&url=… kisi bhi button par"), h("li", null, "Sirf chuni hui sites ke link badlo (jaise mega.nz, t.me)")),
+        h("ul", { class: "ck" }, h("li", null, "Full Page Script: 2 line code site me daalo, saare link apne aap short"), h("li", null, "Quick link: /st?api=KEY&url=… kisi bhi button par"), h("li", null, "Sirf chuni hui sites ke link badlo (jaise file wali site)")),
         h("a", { class: "lbtn", href: "#/signup" }, "Publisher code lo →"))));
     var adv = h("section", { class: "lsec", id: "adv" }, h("div", { class: "in two rev" },
       h("div", null, h("p", { class: "kick2 l" }, "Advertiser"), h("h2", { class: "l" }, "Apna ad hamare visitors ko dikhao"),
@@ -232,7 +232,7 @@
       ["Apni website par kaise lagayein?", "Dashboard → API Settings → Publisher me Full Page Script ka code hai. Use apni site me paste karo."],
       ["Apna ad kaise lagayein?", "Dashboard → Advertise. Title, link aur budget daalo — check hone ke baad ad chalu ho jaata hai. Paisa aapke balance se katta hai."],
       ["Kaunse link mana hain?", "Chori ki movie / gaana / app, 18+, scam, virus. Report hote hi band. Poore rules: /terms"],
-      ["Payout kitni der me?", "Withdraw request ke 24–48 ghante me. Pehle Settings me UPI / Paytm / PayPal / Bank ID daalo."]];
+      ["Payout kitni der me?", "Withdraw request ke 24–48 ghante me. Pehle Settings me UPI / Bank / wallet ID daalo."]];
     var fq = h("div", { class: "faq2" }); faq.forEach(function (q) { fq.appendChild(h("details", null, h("summary", null, q[0]), h("p", null, q[1]))); });
     var ext = X.landingExtra ? X.landingExtra() : [];                     /* v51: why choose, dashboard / analytics preview, security */
     add(app, [nav, dr, X.annBar ? X.annBar() : null, hero, rates, how, ext[0], ways, ext[1], pub, adv, ext[2], calcSec,
@@ -300,7 +300,7 @@
     }
     var side = h("aside", { class: "aside" }, photo("ln_login", "lgp"),
       h("div", { class: "asx" }, h("h2", null, "Link chhota karo, ", h("span", { class: "gt" }, "har visit par kamao")),
-        h("ul", { class: "ck" }, h("li", null, "Visitor ko sirf 1 page — zyada visits poore"), h("li", null, "Website, Telegram bot aur API"), h("li", null, "UPI, Paytm, PayPal, Bank, USDT me payout"), h("li", null, "Naqli click nahi ginte — saaf kamai"))));
+        h("ul", { class: "ck" }, h("li", null, "Visitor ko sirf 1 page — zyada visits poore"), h("li", null, "Website, Telegram bot aur API"), h("li", null, "UPI, wallet, Bank, USDT me payout"), h("li", null, "Naqli click nahi ginte — saaf kamai"))));
     add(app, [nav, h("div", { class: "authx", id: "main" }, side, h("div", { class: "aform" }, form, h("p", { class: "center mu sm" }, h("a", { href: MAIN_SITE }, "⬅ ASB Rewards"))))]);
     (mode === "signup" ? nm : em_).focus();
   }
@@ -409,7 +409,7 @@
 
   /* ---------- 3) v50: 🔗 Create Link (shortener) ---------- */
   function pCreate(main) {
-    var u = h("input", { class: "inp", type: "url", inputmode: "url", maxlength: "2000", placeholder: "https://… (koi bhi link: YouTube, Telegram, file, app)", id: "su" });
+    var u = h("input", { class: "inp", type: "url", inputmode: "url", maxlength: "2000", placeholder: "https://… (koi bhi link: video, channel, file, app)", id: "su" });
     var ti = h("input", { class: "inp", maxlength: "80", placeholder: "Jaise: Pushpa 2 (480p) · optional", id: "st" });
     var al = h("input", { class: "inp", maxlength: "32", placeholder: "Apna naam (optional) — jaise pushpa2-hd", id: "sa", autocapitalize: "off", spellcheck: "false" });
     var ls = h("input", { type: "checkbox", id: "sl", checked: true }), err = h("p", { class: "err" }), btn = h("button", { class: "btn full" }, "🔗 Short link banao"), out = h("div");
@@ -474,7 +474,7 @@
           r.today = (r.today || 0) + (j && j.status === "success" ? 1 : 0);
         }).catch(function () { tb.disabled = false; tout.textContent = "📶 Internet check karo"; });
       } } }, "▶ Test karo");
-      var tabsBox = h("div"), tabs = [["🤖 Movies bot", function () { return [h("p", { class: "mu sm" }, "Zyadatar movies / file-store bot (GPLinks jaise) me ye 2 setting hoti hain:"), line("SHORTLINK_URL (ya SHORTENER_SITE)", host), line("SHORTLINK_API (ya SHORTENER_API)", r.key)]; }],
+      var tabsBox = h("div"), tabs = [["🤖 Movies bot", function () { return [h("p", { class: "mu sm" }, "Zyadatar movies / file-store bot me ye 2 setting hoti hain:"), line("SHORTLINK_URL (ya SHORTENER_SITE)", host), line("SHORTLINK_API (ya SHORTENER_API)", r.key)]; }],
         ["🌐 Link", function () { return [line("JSON jawab: { status, shortenedUrl }", ex), line("Sirf link (text)", ex + "&format=text")]; }],
         ["🐍 Python", function () { return [code("import requests\nr = requests.get(\"" + r.base + "/api\", params={\"api\": \"" + r.key + "\", \"url\": \"https://example.com\"})\nprint(r.json()[\"shortenedUrl\"])")]; }],
         ["🟨 JS", function () { return [code("const r = await fetch(\"" + r.base + "/api?api=" + r.key + "&url=\" + encodeURIComponent(\"https://example.com\"));\nconst j = await r.json();\nconsole.log(j.shortenedUrl);")]; }],
@@ -495,7 +495,7 @@
         h("div", { class: "box" }, h("h3", null, "📘 Kaise lagayein"), tbar, tabsBox,
           h("p", { class: "mu sm" }, "Optional: &alias=apna-naam · &title=Movie+naam · &list=1 ya 0 · &format=text. Ek hi link dobara bhejo to wahi purana short link milta hai.")),
         (function () {
-          var dm = h("input", { class: "inp", placeholder: "Sirf in sites ke link (optional): mega.nz, t.me", maxlength: "300" });
+          var dm = h("input", { class: "inp", placeholder: "Sirf in sites ke link (optional): file-site.com, aapki-site.com", maxlength: "300" });
           var box2 = h("div");
           function fp() { var ds = dm.value.split(/[\s,]+/).map(function (x) { return x.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, ""); }).filter(function (x) { return /^[a-z0-9.-]+\.[a-z]{2,}$/.test(x); });
             box2.textContent = ""; add(box2, code('<script>var asbLinks = { api: "' + r.key + '"' + (ds.length ? ', domains: ' + JSON.stringify(ds) : "") + ' };</script>\n<script src="' + r.base + '/fp.js" async></script>')); }
@@ -557,7 +557,7 @@
   /* ---------- (purana) upload ---------- */
   function pUpload(main) {
     var ti = h("input", { class: "inp", maxlength: "80", placeholder: "Jaise: Aaj ka Free Fire trick 🔥", id: "ti" }), tx = h("textarea", { class: "inp", maxlength: "2000", placeholder: "Kuch likho… (link bhi daal sakte ho)", id: "tx" });
-    var lk = h("input", { class: "inp", type: "url", inputmode: "url", maxlength: "500", placeholder: "https://youtube.com/… ya koi bhi link", id: "lk" });
+    var lk = h("input", { class: "inp", type: "url", inputmode: "url", maxlength: "500", placeholder: "https://… koi bhi link", id: "lk" });
     var ph = h("input", { class: "inp", type: "url", inputmode: "url", maxlength: "500", placeholder: "https://…/photo.jpg (optional)", id: "ph" }), prev = h("img", { class: "prev", alt: "", referrerpolicy: "no-referrer" }); prev.hidden = true;
     var err = h("p", { class: "err" }), btn = h("button", { class: "btn full" }, "☁ Upload karo · link lo"), out = h("div");
     btn.style.marginTop = "14px";
@@ -582,7 +582,7 @@
     });
     add(main, [h("h2", null, "☁ Upload"), h("div", { class: "box" }, h("label", { class: "f", for: "ti" }, "Title"), ti, h("label", { class: "f", for: "tx" }, "Baat / description"), tx,
       h("label", { class: "f", for: "lk" }, "🔗 Link (video / channel / app — optional)"), lk,
-      h("label", { class: "f", for: "ph" }, "🖼 Photo link (optional)"), ph, h("small", { class: "mu" }, "Photo seedha upload nahi hoti — photo ka https link daalo (Google Drive / Imgur / Telegram)."), prev,
+      h("label", { class: "f", for: "ph" }, "🖼 Photo link (optional)"), ph, h("small", { class: "mu" }, "Photo seedha upload nahi hoti — photo ka https link daalo."), prev,
       h("p", { class: "mu sm" }, "Upload karke aap maante ho ki content aapka hai aur aap 18+ ho — betting, loan, fraud mana hai. 21 din account na kholo to links hat jaate hain."), err, btn), out]);
   }
 

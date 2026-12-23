@@ -25,7 +25,7 @@ global.fetch = async (url, opt) => {
 };
 async function boot(over = {}) {
   const cfg = load({ APP_SECRET: "t", MAIN_APP_URL: "", PUBLIC_URL: "https://up.example.com", ADMIN_KEY: "a-very-long-admin-key-123", NO_PURGE: "1", LINKS_BOT_TOKEN: "123:abc", ADMIN_TG_ID: "777", SHORT_WAIT_SECONDS: "1", ...over });
-  cfg.NO_PURGE = true; cfg.MAIL_TEST = [];
+  cfg.NO_PURGE = true;
   const store = new MemoryStore(); const app = createApp(store, cfg);
   const server = await new Promise((r) => { const s = app.listen(0, "127.0.0.1", () => r(s)); });
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -45,7 +45,7 @@ async function adminH(call) {
 const tap = (id, data) => ({ update_id: Math.floor(Math.random() * 1e9), callback_query: { id: "q", from: { id }, message: { chat: { id } }, data } });
 
 test("account: Argon2id, 2FA, logout-all, password reset, Telegram link code", async () => {
-  const { app, store, server, call, cfg } = await boot();
+  const { app, store, server, call } = await boot();
   try {
     const su = await call("POST", "/api/auth/signup", { body: { email: "s@d.co", password: "secret1", agree: true }, headers: { "x-forwarded-for": "5.1.1.1" } });
     assert.equal(su.json.ok, true);
@@ -63,24 +63,21 @@ test("account: Argon2id, 2FA, logout-all, password reset, Telegram link code", a
     const lo = await call("POST", "/api/me/logout-all", { headers: T }); assert.equal(lo.json.ok, true);
     assert.equal((await call("GET", "/api/me/security", { headers: T })).status, 401, "purana token band");
     T = { authorization: "Bearer " + lo.json.token }; assert.equal((await call("GET", "/api/me/security", { headers: T })).status, 200);
-    // forgot -> mail -> reset
-    assert.equal((await call("POST", "/api/auth/forgot", { body: { email: "nobody@d.co" } })).json.ok, true, "account na ho tab bhi ok");
-    await call("POST", "/api/auth/forgot", { body: { email: "s@d.co" } });
-    const ml = cfg.MAIL_TEST.find((m) => /naya password/i.test(m.subject)); assert.ok(ml, "reset mail gaya");
-    const rt = /#\/reset\/([^"<\s]+)/.exec(ml.html)[1];
-    const rs = await call("POST", "/api/auth/reset", { body: { t: rt, password: "newpass9" } }); assert.equal(rs.json.ok, true);
-    assert.equal((await call("POST", "/api/auth/reset", { body: { t: rt, password: "again99" } })).json.error, "expired", "ek hi baar chalta hai");
-    assert.equal((await call("GET", "/api/me/security", { headers: T })).status, 401, "reset ke baad sab logout");
-    // email verify
-    T = { authorization: "Bearer " + rs.json.token };
-    await call("POST", "/api/me/email/verify", { headers: T }); const vm = cfg.MAIL_TEST.find((m) => /verify/i.test(m.subject));
-    const vt = /#\/verify\/([^"<\s]+)/.exec(vm.html)[1]; assert.equal((await call("POST", "/api/auth/verify", { body: { t: vt } })).json.ok, true);
-    assert.equal((await call("GET", "/api/me/security", { headers: T })).json.emailVerified, true);
     // Telegram jodo code -> bot /link
     const code = (await call("POST", "/api/me/tg/code", { headers: T })).json.code; assert.match(code, /^[A-F0-9]{8}$/);
     await app.locals.linksBot.onUpdate(msg(501, "/link " + code)); assert.match(last().body.text, /jud gaya/);
     assert.equal((await store.getAccountByTg(501))._id, su.json.me.id);
     await app.locals.linksBot.onUpdate(msg(502, "/link " + code)); assert.match(last().body.text, /galat ya purana/, "code ek baar");
+    // v52: forgot -> reset link Telegram bot par (koi email service nahi)
+    assert.equal((await call("POST", "/api/auth/forgot", { body: { email: "nobody@d.co" } })).json.ok, true, "account na ho tab bhi ok");
+    await call("POST", "/api/auth/forgot", { body: { email: "s@d.co" } });
+    const tm = [...SENT].reverse().find((x) => x.m === "sendMessage" && x.body.chat_id === 501 && /Password reset/.test(x.body.text || "")); assert.ok(tm, "reset link bot par gaya");
+    const rt = /#\/reset\/(\S+)/.exec(tm.body.text)[1];
+    const rs = await call("POST", "/api/auth/reset", { body: { t: rt, password: "newpass9" } }); assert.equal(rs.json.ok, true);
+    assert.equal((await call("POST", "/api/auth/reset", { body: { t: rt, password: "again99" } })).json.error, "expired", "ek hi baar chalta hai");
+    assert.equal((await call("GET", "/api/me/security", { headers: T })).status, 401, "reset ke baad sab logout");
+    // bot /reset button
+    await app.locals.linksBot.onUpdate(msg(501, "/reset")); assert.match(last().body.reply_markup.inline_keyboard[0][0].url, /#\/reset\//);
     // brute force: 8 galat = taala
     for (let i = 0; i < 8; i++) await call("POST", "/api/auth/login", { body: { email: "s@d.co", password: "bad" + i }, headers: { "x-forwarded-for": "5.2.2." + i } });
     assert.equal((await call("POST", "/api/auth/login", { body: { email: "s@d.co", password: "newpass9" }, headers: { "x-forwarded-for": "5.3.3.3" } })).status, 429);

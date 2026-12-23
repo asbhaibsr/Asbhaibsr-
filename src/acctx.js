@@ -38,7 +38,7 @@ function totpOk(secret, code, now = Date.now()) {
 }
 
 function mount(app, store, cfg, h) {
-  const { S, jsonBody, ipOf, need, notify, mail, hub, pub, tokenFor } = h;
+  const { S, jsonBody, ipOf, need, notify, hub, pub, tokenFor } = h;
   const rlAuth = limiter({ windowMs: 10 * 60e3, max: 15, key: (r) => "ax|" + ipOf(r) });
   const rlMe = limiter({ windowMs: 60e3, max: 30, key: (r) => "mx|" + ipOf(r) });
   const site = () => cfg.PUBLIC_URL || "";
@@ -67,7 +67,7 @@ function mount(app, store, cfg, h) {
   app.get("/api/me/security", rlMe, async (req, res) => {
     const a = await need(req, res); if (!a) return;
     res.json({ ok: true, logins: (a.logins || []).slice().reverse().map((x) => ({ at: x.at, ua: x.ua, c: x.c, me: x.u === uaH(req) })), twofa: !!(a.totp && a.totp.on),
-      email: a.email, emailVerified: !!a.ev, mailOn: mail.on, tg: !!a.tg, tgUser: a.tgUser || "", lang: a.lang || "hi", np: { daily: true, weekly: true, milestone: true, ...(a.np || {}) }, botUser: hub.botUser ? hub.botUser() : "", domains: cfg.SHORT_DOMAINS || [], dom: a.dom || "" });
+      email: a.email, tg: !!a.tg, tgUser: a.tgUser || "", lang: a.lang || "hi", np: { daily: true, weekly: true, milestone: true, ...(a.np || {}) }, botUser: hub.botUser ? hub.botUser() : "", domains: cfg.SHORT_DOMAINS || [], dom: a.dom || "" });
   });
   app.post("/api/me/logout-all", rlMe, async (req, res) => {
     const a = await need(req, res); if (!a) return;
@@ -109,34 +109,15 @@ function mount(app, store, cfg, h) {
     res.json({ ok: true });
   });
 
-  /* ---------- email verify ---------- */
-  app.post("/api/me/email/verify", rlMe, async (req, res) => {
-    const a = await need(req, res); if (!a) return;
-    if (!mail.on) return res.status(400).json({ ok: false, error: "mail_off" });
-    if (a.ev) return res.json({ ok: true, already: true });
-    const t = S.sign({ t: "ev", a: a._id, e: a.email, exp: Date.now() + 24 * 3600e3 });
-    await mail.send(a.email, "ASB Links: email verify karo", mail.wrap("Email verify karo", "Neeche button dabao — aapka email verify ho jayega (24 ghante tak).", ["Email verify karo", site() + "/#/verify/" + t]));
-    res.json({ ok: true });
-  });
-  app.post("/api/auth/verify", rlAuth, jsonBody, async (req, res) => {
-    const t = S.verify(String((req.body || {}).t || ""));
-    if (!t || t.t !== "ev") return res.status(400).json({ ok: false, error: "expired" });
-    const a = await store.getAccount(t.a); if (!a || a.email !== t.e) return res.status(400).json({ ok: false, error: "expired" });
-    await store.updateAccount(a._id, { ev: Date.now() }); res.json({ ok: true });
-  });
-
   /* ---------- password bhool gaye ---------- */
   const fp = (a) => S.hash("pwfp|" + JSON.stringify(a.pw || {})).slice(0, 12);
+  // v52: reset link sirf ASB Links Telegram bot par (koi bahar ki email service nahi). Bot me /reset se bhi milta hai.
+  function resetLink(a) { return site() + "/#/reset/" + S.sign({ t: "pr", a: a._id, f: fp(a), exp: Date.now() + 30 * 60e3 }); }
   app.post("/api/auth/forgot", rlAuth, jsonBody, async (req, res) => {
     const email = String((req.body || {}).email || "").trim().toLowerCase();
     const a = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? await store.getAccountByEmail(email) : null;
-    let via = [];
-    if (a && !a.banned) {
-      const t = S.sign({ t: "pr", a: a._id, f: fp(a), exp: Date.now() + 30 * 60e3 }), link = site() + "/#/reset/" + t;
-      if (mail.on && !/@t\.links$/.test(a.email)) { await mail.send(a.email, "ASB Links: naya password", mail.wrap("Naya password banao", "Kisi ne (shayad aapne) password reset maanga. 30 minute tak chalega.", ["Naya password banao", link])); via.push("email"); }
-      if (a.tg && hub.userMsg) { await hub.userMsg(a.tg, "🔑 <b>Password reset</b>\nNaya password banane ke liye ye link kholo (30 min, kisi ko mat bhejo):\n" + link).catch(() => {}); via.push("telegram"); }
-    }
-    res.json({ ok: true, mailOn: mail.on });       // account hai ya nahi — kabhi nahi batate
+    if (a && !a.banned && a.tg && hub.userMsg) await hub.userMsg(a.tg, "🔑 <b>Password reset</b>\nNaya password banane ke liye ye link kholo (30 min, kisi ko mat bhejo):\n" + resetLink(a)).catch(() => {});
+    res.json({ ok: true });       // account hai ya nahi — kabhi nahi batate
   });
   app.post("/api/auth/reset", rlAuth, jsonBody, async (req, res) => {
     const b = req.body || {}, t = S.verify(String(b.t || ""));
@@ -192,6 +173,6 @@ function mount(app, store, cfg, h) {
     } else tellUser(r, "👥 <b>Naya referral juda!</b> " + String(a.name || "Dost").replace(/[<>&]/g, "") + " ne aapke link se account banaya. Unki kamai ka hissa aapko milega.");
   }
 
-  return { hashPw, checkPw, afterLogin, loginFail, lockedAcct, totpCheck: (a, code) => { const s = a.totp && a.totp.on && decS(a.totp.s); return s ? totpOk(s, code) : true; }, twofaOn: (a) => !!(a.totp && a.totp.on), linkByCode, refCheck, uaShort };
+  return { resetLink, hashPw, checkPw, afterLogin, loginFail, lockedAcct, totpCheck: (a, code) => { const s = a.totp && a.totp.on && decS(a.totp.s); return s ? totpOk(s, code) : true; }, twofaOn: (a) => !!(a.totp && a.totp.on), linkByCode, refCheck, uaShort };
 }
 module.exports = { mount, hashPw, checkPw, totp, totpOk, b32enc };

@@ -48,6 +48,12 @@ class MemCol {
     return r.map((d) => structuredClone(d));
   }
   async count(f) { let n = 0; for (const d of this.m.values()) if (matchOne(d, f)) n++; return n; }
+  // v52: jod (aggregation) — by = field ya null; fields = jodne wale number
+  async sum(f, by, fields, o = {}) {
+    const g = new Map();
+    for (const d of this.m.values()) if (matchOne(d, f)) { const k = by ? getPath(d, by) : null; let x = g.get(k); if (!x) { x = { _id: k }; fields.forEach((fl) => { x[fl] = 0; }); g.set(k, x); } fields.forEach((fl) => { x[fl] += Number(getPath(d, fl) || 0); }); }
+    let r = [...g.values()]; if (o.sort) { const [k, dir] = Object.entries(o.sort)[0]; r.sort((a, b) => (a[k] - b[k]) * dir); } if (o.limit) r = r.slice(0, o.limit); return r;
+  }
   async update(id, u, upsert) { let d = this.m.get(id); if (!d) { if (!upsert) return false; d = { _id: id }; this.m.set(id, d); } applyUpd(d, u); return true; }
   async updateWhere(f, u) { let n = 0; for (const d of this.m.values()) if (matchOne(d, f)) { applyUpd(d, u); n++; } return n; }
   async del(id) { return this.m.delete(id); }
@@ -60,6 +66,12 @@ class MongoCol {
   async findOne(f) { return this.c.findOne(f); }
   async find(f, o = {}) { let q = this.c.find(f); if (o.sort) q = q.sort(o.sort); if (o.skip) q = q.skip(o.skip); q = q.limit(Math.min(o.limit || 500, 5000)); return q.toArray(); }
   async count(f) { return this.c.countDocuments(f); }
+  async sum(f, by, fields, o = {}) {
+    const grp = { _id: by ? "$" + by : null }; fields.forEach((fl) => { grp[fl.replace(/\./g, "_")] = { $sum: "$" + fl }; });
+    const p = [{ $match: f }, { $group: grp }]; if (o.sort) p.push({ $sort: o.sort }); if (o.limit) p.push({ $limit: o.limit });
+    const r = await this.c.aggregate(p, { allowDiskUse: false }).toArray();
+    return r.map((x) => { const y = { _id: x._id }; fields.forEach((fl) => { y[fl] = x[fl.replace(/\./g, "_")] || 0; }); return y; });
+  }
   async update(id, u, upsert) { const r = await this.c.updateOne({ _id: id }, u, { upsert: !!upsert }); return r.matchedCount === 1 || !!r.upsertedCount; }
   async updateWhere(f, u) { const r = await this.c.updateMany(f, u); return r.modifiedCount; }
   async del(id) { const r = await this.c.deleteOne({ _id: id }); return r.deletedCount === 1; }
@@ -76,6 +88,9 @@ class MemoryStore {
   col(name) { this._cols = this._cols || {}; return this._cols[name] || (this._cols[name] = new MemCol()); }
   async allAccounts(f, o) { return [...this.accounts.values()].filter((a) => matchOne(a, f)).slice(o && o.skip || 0, (o && o.skip || 0) + (o && o.limit || 100000)).map((a) => ({ ...a })); }
   async countAccounts(f) { let n = 0; for (const a of this.accounts.values()) if (matchOne(a, f)) n++; return n; }
+  async eachAccount(f, fn) { for (const a of [...this.accounts.values()]) if (matchOne(a, f)) await fn({ ...a }); }
+  async recentAccounts(n) { return [...this.accounts.values()].sort((x, y) => y.createdAt - x.createdAt).slice(0, n).map((a) => ({ ...a })); }
+  async countLinks(a) { let n = 0; for (const p of this.posts.values()) if (p.acct === a && p.kind === "short") n++; return n; }
   async createPost(p) { this.posts.set(p._id, { ...p }); }
   async getPost(id, withImage = false) {
     const p = this.posts.get(id); if (!p) return null;
@@ -217,6 +232,10 @@ class MongoStore {
   col(name) { this._cols = this._cols || {}; return this._cols[name] || (this._cols[name] = new MongoCol(this.db.collection(name))); }
   async allAccounts(f, o) { return this.accounts.find(f || {}, { projection: { pw: 0 } }).skip(o && o.skip || 0).limit(Math.min(o && o.limit || 100, 1000)).toArray(); }
   async countAccounts(f) { return this.accounts.countDocuments(f || {}); }
+  // v52: 1 lakh users — ek-ek karke padho (sab memory me ek saath nahi)
+  async eachAccount(f, fn, fields) { const cur = this.accounts.find(f || {}, { projection: fields || { pw: 0 } }).batchSize(500); for await (const a of cur) await fn(a); }
+  async recentAccounts(n) { return this.accounts.find({}, { projection: { pw: 0 } }).sort({ createdAt: -1 }).limit(Math.min(n, 100)).toArray(); }
+  async countLinks(a) { let n = 0; for (const c of this.PS) n += await c.countDocuments({ acct: a, kind: "short" }); return n; }
   constructor(uri, dbName, uri2) { this.uri = uri; this.dbName = dbName; this.uri2 = uri2 || ""; this.kind = "mongo"; }
   async init() {
     const { MongoClient } = require("mongodb");
@@ -235,6 +254,7 @@ class MongoStore {
     await this.reports.createIndex({ viewId: 1, ipHash: 1 }, { unique: true });
     await this.accounts.createIndex({ email: 1 }, { unique: true });
     await this.accounts.createIndex({ refBy: 1 });
+    await this.accounts.createIndex({ createdAt: -1 });                 // v52: naye users (admin)
     await this.daily.createIndex({ acct: 1, day: 1 });
     await this.wd.createIndex({ acct: 1, at: -1 });
     await this.wd.createIndex({ status: 1, at: -1 });
@@ -447,7 +467,11 @@ class MongoStore {
   async countUnlocksSince(acct, since) { return this.ul.countDocuments({ acct, at: { $gte: since } }); }
   async adminUnlocks(status) { return this.ul.find(status ? { status } : {}).sort({ at: -1 }).limit(200).toArray(); }
   async setUnlock(id, from, set) { const r = await this.ul.findOneAndUpdate({ _id: id, status: from }, { $set: set }); return r && r.value !== undefined ? r.value : r; }
-  async publicStats() {
+  async publicStats() {                          // v52: 2 minute cache (landing har visit par DB na chhede)
+    if (this._ps && Date.now() - this._ps.at < 120e3) return this._ps.v;
+    const v = await this._publicStats(); this._ps = { at: Date.now(), v }; return v;
+  }
+  async _publicStats() {
     // v50.1: poore DB ka scan nahi (1 lakh+ links par bhaari) — accounts ki ginti se
     const r = await this.accounts.aggregate([{ $group: { _id: null, s: { $sum: { $add: [{ $ifNull: ["$sv", 0] }, { $ifNull: ["$archViews", 0] }] } }, n: { $sum: 1 } } }]).toArray();
     let links = 0; for (const c of this.PS) links += await c.estimatedDocumentCount();

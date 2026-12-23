@@ -1,6 +1,6 @@
 /* ASB Links · Full Page Script (v50.4) — apni website par lagao, saare bahar wale link apne aap ASB Links short link ban jaate hain.
    Lagane ka tareeka:
-   <script>var asbLinks = { api: "AAPKI_API_KEY", domains: ["mega.nz", "t.me"] };</script>
+   <script>var asbLinks = { api: "AAPKI_API_KEY", domains: ["file-site.com", "aapki-site.com"] };</script>
    <script src="https://ASB-LINKS-SITE/fp.js" async></script>
    domains = sirf in sites ke link badlo (khaali = saare bahar wale link). exclude = in sites ko kabhi mat badlo. */
 (function () {

@@ -25,6 +25,7 @@ function createApp(store, cfg) {
     } },
   }));
 
+  app.use(require("compression")({ threshold: 1024 }));          // v52: chhote page = tez + kam data (1 lakh users)
   // v15: asli visitor IP — Cloudflare worker X-Forwarded-For me sirf visitor ka IP likhta hai, to sabse pehla wala lo
   //      (TRUST_PROXY ki ginti par depend nahi; galat proxy ginti se sabka ek hi IP dikh raha tha)
   const IP_RE = /^(?:\d{1,3}(?:\.\d{1,3}){3}|[0-9a-f:]{2,45})$/i;
@@ -63,7 +64,6 @@ function createApp(store, cfg) {
 
   const jsonBody = express.json({ limit: "1200kb" });
   const NT = require("./notify").create(cfg);          // v50.4: Asad ko Telegram par khabar
-  const MAIL = require("./mail").create(cfg);          // v51: email (RESEND_API_KEY / BREVO_API_KEY ho tabhi)
   const HUB = {};                                      // v51: bot ke kaam (userMsg / broadcast) — tgbot baad me bharta hai
   const ADMH = { S, jsonBody, ipOf, notify: NT, store, staffRole: () => null, sendTo: (tg, html) => (HUB.userMsg ? HUB.userMsg(tg, html) : Promise.resolve(false)) };
   const ADM = require("./adminsec").mount(app, cfg, ADMH);   // v50.4: admin ka pakka taala (sabse pehle) · v51: roles + audit
@@ -277,10 +277,10 @@ function createApp(store, cfg) {
     res.json({ ok: true, ip: ipOf(req), xff: req.get("x-forwarded-for") || "", trustProxy: cfg.TRUST_PROXY });
   });
 
-  const ACC = require("./accounts").mount(app, store, cfg, { S, jsonBody, ipOf, ownerHashOf, money, touch, notify: NT, isAdmin: ADM.isAdmin, hub: HUB, mail: MAIL });
+  const ACC = require("./accounts").mount(app, store, cfg, { S, jsonBody, ipOf, ownerHashOf, money, touch, notify: NT, isAdmin: ADM.isAdmin, hub: HUB });
   SH = require("./short").mount(app, store, cfg, { S, jsonBody, ipOf, need: ACC.need, isAdmin: ACC.isAdmin, touch });
   let LB = null;
-  const LX = require("./linkx").mount(app, store, cfg, { jsonBody, ipOf, need: ACC.need, short: SH, isAdmin: ACC.isAdmin, onVisits: (code) => { if (LB) LB.onVisits(code).catch(() => {}); } });   // v51: link stats, blocklist
+  const LX = require("./linkx").mount(app, store, cfg, { jsonBody, ipOf, need: ACC.need, short: SH, isAdmin: ACC.isAdmin, notify: NT, onVisits: (code) => { if (LB) LB.onVisits(code).catch(() => {}); } });   // v51: link stats, blocklist
   SH.setLX(LX);
   const AXN = require("./adminx").mount(app, store, cfg, { jsonBody, ipOf, need: ACC.need, isAdmin: ACC.isAdmin, notify: NT, hub: HUB, money: ACC.money, short: SH, adm: ADM });   // v51: tickets, settings, users, backup
   MAINT = AXN.maintMw; ADMH.staffRole = AXN.staffRole;

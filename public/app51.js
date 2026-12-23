@@ -34,6 +34,23 @@
   };
   function t(x) { return lgGet() === "en" && EN[x] ? EN[x] : x; }
 
+
+  /* ---------- v52: apni banayi aawaz (WebAudio se — koi sound file / bahar ki site nahi) ---------- */
+  var SNK = "asb_snd", ACX = null;
+  function sndOn() { try { return localStorage.getItem(SNK) !== "0"; } catch (e) { return true; } }
+  function sfx(kind) {
+    if (!sndOn()) return;
+    try {
+      ACX = ACX || new (window.AudioContext || window.webkitAudioContext)(); var c = ACX, t0 = c.currentTime;
+      var N = { ok: [[660, 0, .09], [990, .08, .14]], copy: [[880, 0, .07]], coin: [[784, 0, .08], [1175, .07, .1], [1568, .15, .16]], err: [[220, 0, .16], [180, .12, .2]] }[kind] || [[700, 0, .08]];
+      N.forEach(function (n) { var o = c.createOscillator(), g = c.createGain(); o.type = kind === "err" ? "square" : "sine"; o.frequency.value = n[0]; g.gain.setValueAtTime(0.0001, t0 + n[1]); g.gain.exponentialRampToValueAtTime(kind === "err" ? 0.05 : 0.12, t0 + n[1] + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + n[1] + n[2]); o.connect(g); g.connect(c.destination); o.start(t0 + n[1]); o.stop(t0 + n[1] + n[2] + 0.02); });
+    } catch (e) {}
+  }
+  window.ASB_SFX = sfx;
+  document.addEventListener("DOMContentLoaded", function () {
+    var tt = document.getElementById("toast"); if (!tt || !window.MutationObserver) return;
+    new MutationObserver(function () { if (!tt.classList.contains("on")) return; var m = tt.textContent || ""; sfx(/^(❌|⚠️|⛔|📶)/.test(m) ? "err" : /taiyaar|ban gay|🎉|💸|Withdraw/i.test(m) ? "coin" : /copy|Copy/.test(m) ? "copy" : "ok"); }).observe(tt, { attributes: true, attributeFilter: ["class"], childList: true });
+  });
   window.ASB_EXT = function (A) {
     var h = A.h, add = A.add, api = A.api, toast = A.toast, copy = A.copy, num = A.num, usd = A.usd, dol = A.dol, em = A.em;
     var ERR2 = { blocked_domain: "Ye site band hai (admin ne rok rakhi hai)", ip_url: "IP wale link nahi chalte — domain wala link daalo", unsafe: "Ye link khatarnaak (malware / phishing) mila", bad_link_pw: "Password 3–50 akshar",
@@ -71,6 +88,7 @@
       list.forEach(function (x) { var b = h("i"); b.style.width = Math.max(2, Math.round(x.v / mx * 100)) + "%"; w.appendChild(h("div", { class: "bl" }, h("span", null, label ? label(x.k) : x.k), h("div", { class: "blb" }, b), h("b", null, num(x.v)))); });
       return w;
     }
+    function botBtn() { var a = h("a", { class: "btn sm tgb", target: "_blank", rel: "noopener", href: "#", hidden: true }, "🤖 ASB Links bot"); fetch("/api/bot").then(function (x) { return x.json(); }).then(function (b) { if (b && b.username) { a.href = "https://t.me/" + b.username; a.textContent = "🤖 @" + b.username; a.hidden = false; } }).catch(function () {}); return a; }
     var DEV = { m: "📱 Mobile", d: "💻 Desktop", t: "📟 Tablet" };
     function flag(cc) { if (!/^[A-Z]{2}$/.test(cc) || cc === "XX") return "🌐 Pata nahi"; return String.fromCodePoint(127397 + cc.charCodeAt(0), 127397 + cc.charCodeAt(1)) + " " + cc; }
     function qrModal(url) {
@@ -89,7 +107,7 @@
       wrap.csvRows = [["date", "visitors", "clicks"]].concat(all.map(function (d) { return [d.day, d.views, d.clicks]; }));
       return wrap;
     }
-    function dayPick(v, cb) { var s = sel([["7", t("7 din")], ["30", t("30 din")], ["90", t("90 din")], ["180", "180 din"]], String(v)); s.addEventListener("change", function () { cb(Number(s.value)); }); return s; }
+    function dayPick(v, cb) { var s = sel([["7", t("7 din")], ["30", t("30 din")]], String(v)); s.addEventListener("change", function () { cb(Number(s.value)); }); return s; }
 
     /* ---------- 🔗 My Links ---------- */
     function pLinks(main) {
@@ -116,6 +134,7 @@
         if (!r.length) { list.appendChild(emptyState("up_doc", "Is filter me koi link nahi.")); return; }
         r.slice(0, 300).forEach(function (l) { list.appendChild(row(l)); });
         if (r.length > 300) list.appendChild(h("p", { class: "mu sm center" }, "Pehle 300 dikh rahe hain — search se dhoondho."));
+        if (TOTAL > ALL.length) list.appendChild(h("p", { class: "mu sm center" }, "Kul " + num(TOTAL) + " link — yahan naye " + num(ALL.length) + ". Purane link ka stats: Statistics → Top links, ya API v1 se."));
       }
       function row(l) {
         var badges = [l.off ? h("span", { class: "bdg off" }, "⏸ band") : null, l.hidden ? h("span", { class: "bdg red" }, "🚫 admin ne band kiya") : null, l.pw ? h("span", { class: "bdg" }, "🔒 password") : null,
@@ -172,7 +191,8 @@
       }
       var FOLD = [];
       function refreshFolders() { FOLD = []; ALL.forEach(function (l) { if (l.folder && FOLD.indexOf(l.folder) < 0) FOLD.push(l.folder); }); FOLD.sort(); var cur = fo.value; fo.textContent = ""; fo.appendChild(h("option", { value: "" }, t("Sab folder"))); FOLD.forEach(function (f) { fo.appendChild(h("option", { value: f, selected: f === cur }, "📁 " + f)); }); }
-      function load() { api("GET", "/api/me/links-all").then(function (r) { if (!r || !r.ok) { list.textContent = ""; list.appendChild(h("p", { class: "empty" }, em(r))); return; } ALL = r.links; refreshFolders(); draw(); }); }
+      var TOTAL = 0;
+      function load() { api("GET", "/api/me/links-all").then(function (r) { if (!r || !r.ok) { list.textContent = ""; list.appendChild(h("p", { class: "empty" }, em(r))); return; } ALL = r.links; TOTAL = r.total || r.links.length; refreshFolders(); draw(); }); }
       load();
     }
 
@@ -238,11 +258,11 @@
       function draw(r) {
         w.textContent = ""; if (!r || !r.ok) { w.appendChild(h("p", { class: "empty" }, em(r))); return; }
         var isBot = /@t\.links$/.test(r.email);
-        // email
-        var ev = box(h("h3", null, "📧 Email"), h("p", null, isBot ? "Ye account Telegram bot se bana hai." : r.email, " ", !isBot ? h("span", { class: "bdg " + (r.emailVerified ? "grn" : "ye") }, r.emailVerified ? "✅ verified" : "⚠️ verify nahi") : null),
-          !isBot && !r.emailVerified ? (r.mailOn ? h("button", { class: "btn sm", on: { click: function (e) { e.currentTarget.disabled = true; api("POST", "/api/me/email/verify").then(function (x) { toast(x && x.ok ? "📧 Mail bheja — inbox (aur spam) dekho" : em(x)); }); } } }, "📧 " + t("Email verify karo")) : h("p", { class: "mu sm" }, "Email bhejna abhi band hai — admin ke key daalte hi chalu hoga.")) : null);
+        // email (v52: koi email service nahi — reset / alert Telegram bot se)
+        var ev = box(h("h3", null, "📧 Login email"), h("p", null, isBot ? "Ye account Telegram bot se bana hai." : r.email),
+          h("p", { class: "mu sm" }, r.tg ? "✅ Password bhoolne par reset link aapke ASB Links bot par aayega (bot me /reset bhi chalta hai)." : "⚠️ Telegram nahi juda — password bhoolne par reset ka koi raasta nahi. Neeche \"Telegram jodo\" zaroor karo."));
         // 2FA
-        var tf = box(h("h3", null, "🔐 " + t("2-step login")), h("p", { class: "mu sm" }, "Login par password ke saath Google Authenticator / Authy / Microsoft Authenticator ka 6 ank ka code bhi lagega."));
+        var tf = box(h("h3", null, "🔐 " + t("2-step login")), h("p", { class: "mu sm" }, "Login par password ke saath phone ki authenticator app (koi bhi 2-step / TOTP app) ka 6 ank ka code bhi lagega."));
         if (r.twofa) add(tf, [h("p", null, h("span", { class: "bdg grn" }, "✅ Chalu hai")), h("button", { class: "btn sm ghost", on: { click: function () {
           var c = h("input", { class: "inp", inputmode: "numeric", maxlength: "6", placeholder: "Code ya password" }), b = h("button", { class: "btn full" }, "2-step band karo");
           var close = modal("2-step band karein?", h("div", null, h("p", { class: "mu sm" }, "App ka code ya apna password daalo."), c, b));
@@ -285,7 +305,8 @@
           sw("🎯 Link milestone", "100, 1,000, 10,000, 1 lakh visits par", np.milestone, function (v, i) { np.milestone = v; savePrefs({ np: np }, i); }),
           h("p", { class: "mu sm" }, "Login alert, password badalna aur withdraw status hamesha aate hain (security ke liye)."));
         var lgS = sel([["hi", "Hinglish"], ["en", "English"]], lgGet()); lgS.addEventListener("change", function () { setLang(lgS.value); savePrefs({ lang: lgS.value }); });
-        var opt = box(h("h3", null, "🌐 " + t("Bhasha")), lgS, h("p", { class: "mu sm" }, "Website aur bot dono ki bhasha."));
+        var opt = box(h("h3", null, "🌐 " + t("Bhasha")), lgS, h("p", { class: "mu sm" }, "Website aur bot dono ki bhasha."),
+          sw("🔊 Aawaz", "Copy, link banne aur galti par chhoti aawaz (isi phone / browser par)", sndOn(), function (v) { try { localStorage.setItem(SNK, v ? "1" : "0"); } catch (e) {} if (v) sfx("ok"); }));
         if (r.domains && r.domains.length) {
           var dS = sel([["", "Default (" + location.host + ")"]].concat(r.domains.map(function (d) { return [d, d.replace(/^https:\/\//, "")]; })), r.dom);
           dS.addEventListener("change", function () { savePrefs({ domain: dS.value }); });
@@ -304,7 +325,7 @@
       function newT() {
         var su = h("input", { class: "inp", maxlength: "60", placeholder: "Jaise: Withdraw nahi aaya" }), tx = h("textarea", { class: "inp", maxlength: "2000", placeholder: "Poori baat likho — link, amount, date…" }), im = h("input", { class: "inp", type: "url", placeholder: "Screenshot ka https link (optional)" });
         var lk = h("input", { class: "inp", maxlength: "300", placeholder: "Link jiske baare me hai (optional)" }), er = h("p", { class: "err" }), b = h("button", { class: "btn full" }, "📨 Bhejo");
-        var close = modal("🎫 " + t("Naya ticket"), h("div", null, h("label", { class: "f" }, "Vishay"), su, h("label", { class: "f" }, "Baat"), tx, h("label", { class: "f" }, "Screenshot"), im, h("small", { class: "mu" }, "Photo seedha upload nahi hoti — Google Drive / Imgur / Telegram ka link daalo. Telegram bot me photo seedha bhej sakte ho (/support caption ke saath)."), h("label", { class: "f" }, "Link"), lk, er, b));
+        var close = modal("🎫 " + t("Naya ticket"), h("div", null, h("label", { class: "f" }, "Vishay"), su, h("label", { class: "f" }, "Baat"), tx, h("label", { class: "f" }, "Screenshot"), im, h("small", { class: "mu" }, "Photo seedha upload nahi hoti — photo ka https link daalo. ASB Links bot me photo seedha bhej sakte ho (/support caption ke saath)."), h("label", { class: "f" }, "Link"), lk, er, b));
         b.addEventListener("click", function () { b.disabled = true; api("POST", "/api/me/tickets", { subject: su.value, text: tx.value, img: im.value.trim(), link: lk.value.trim() }).then(function (x) { b.disabled = false; if (!x || !x.ok) { er.textContent = x && x.error === "too_many_tickets" ? "Pehle ke 5 ticket abhi khule hain" : em(x); return; } close(); toast("🎫 Ticket " + x.ticket.id + " ban gaya"); load(); }); });
       }
       function view(tk) {
@@ -350,8 +371,8 @@
             sw("Padhne ki ijazat (read scope)", "API v1 se apne links aur stats padhna.", c.read !== false, function (v, i) { save({ read: v }, i); }),
             sw("Naye API link \u201cSabke links\u201d me", "Title wale API links Mini App ki list me.", c.list, function (v, i) { save({ list: v }, i); })),
           box(h("h3", null, "📊 Pichhle 14 din ka istemal"), u.length ? ub : h("p", { class: "mu sm" }, "Abhi koi istemal nahi"), h("p", { class: "mu sm" }, "Hara = sahi, laal = error. Limit: 60 request / minute, " + num(r.daily) + " naye link / din.")),
-          box(h("h3", null, "🤖 Movies / file bot"), h("p", { class: "mu sm" }, "Zyadatar bot (GPLinks jaise) me ye 2 setting:"), line("SHORTLINK_URL", host), line("SHORTLINK_API", K),
-            h("h3", null, "🌐 Seedha link (GPLinks format)"), code(base + "/api?api=" + K + "&url=https://example.com/file"), h("p", { class: "mu sm" }, "Optional: &alias=naam · &title=… · &format=text")),
+          box(h("h3", null, "🤖 Movies / file bot"), h("p", { class: "mu sm" }, "Zyadatar bot me ye 2 setting:"), line("SHORTLINK_URL", host), line("SHORTLINK_API", K),
+            h("h3", null, "🌐 Seedha link (aam shortener format)"), code(base + "/api?api=" + K + "&url=https://example.com/file"), h("p", { class: "mu sm" }, "Optional: &alias=naam · &title=… · &format=text")),
           box(h("h3", null, "📘 API v1 (developers)"), h("p", { class: "mu sm" }, "Header: Authorization: Bearer KEY (ya X-API-Key). Idempotency-Key header se dobara bhejne par wahi jawab."),
             code("curl -X POST " + base + "/api/v1/shorten \\\n  -H \"Authorization: Bearer " + K + "\" \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Idempotency-Key: order-123\" \\\n  -d '{\"url\":\"https://example.com\",\"alias\":\"my-link\",\"title\":\"Hello\"}'"),
             code("GET " + base + "/api/v1/links?limit=50\nGET " + base + "/api/v1/links/CODE/stats?days=30\nGET " + base + "/api/v1/me")),
@@ -371,7 +392,7 @@
         if (!d1 || !d1.ok) return;
         var links = (ls && ls.links) || [];
         add(w, h("div", { class: "grid4" },
-          A.stat("🔗", "#1d2b55", "#60a5fa", h("b", null, num(links.length)), "Total links"), A.stat("👆", "#2a1d55", "#a78bfa", h("b", null, num(d1.stats.c)), t("Aaj ke clicks")),
+          A.stat("🔗", "#1d2b55", "#60a5fa", h("b", null, num(ls && ls.total != null ? ls.total : links.length)), "Total links"), A.stat("👆", "#2a1d55", "#a78bfa", h("b", null, num(d1.stats.c)), t("Aaj ke clicks")),
           A.stat("👁", "#123524", "#4ade80", h("b", null, num(d1.stats.v)), t("Aaj ke visitors")), A.stat("✅", "#3a2a12", "#f5b81c", h("b", null, num(m.linkVisits || 0)), t("Unique visits (paid)")),
           A.stat("💸", "#2a1d55", "#a78bfa", h("b", null, usd(m.available)), "Available"), A.stat("⏳", "#3a2a12", "#f5b81c", h("b", null, usd(m.pending)), t("Pending")),
           A.stat("👥", "#123524", "#4ade80", h("b", null, usd(m.refEarned)), t("Referral kamai")), A.stat("📈", "#1d2b55", "#60a5fa", h("b", null, num(d30.stats.v)), "Visitors (30 din)")));
@@ -424,7 +445,7 @@
       var bars = h("div", { class: "mkbars" }); [30, 46, 38, 60, 52, 74, 68, 88, 80, 95].forEach(function (v) { var i = h("i"); i.style.height = v + "%"; bars.appendChild(i); });
       var prev = h("section", { class: "lsec alt", id: "preview" }, h("div", { class: "in two" },
         h("div", null, h("p", { class: "kick2 l" }, "Dashboard"), h("h2", { class: "l" }, t("Dashboard ki jhalak")), h("p", { class: "mu" }, "Aaj ki kamai, clicks, visitors, pending payout, top links aur recent activity — ek hi screen par."),
-          h("ul", { class: "ck" }, h("li", null, "Roz ka graph aur mahine ka hisaab"), h("li", null, "Har link ka alag stats page"), h("li", null, "CSV download (Excel me kholo)")), h("a", { class: "lbtn", href: "#/signup" }, "Dashboard kholo →")),
+          h("ul", { class: "ck" }, h("li", null, "Roz ka graph aur mahine ka hisaab"), h("li", null, "Har link ka alag stats page"), h("li", null, "CSV download (sheet me kholo)")), h("a", { class: "lbtn", href: "#/signup" }, "Dashboard kholo →")),
         h("div", { class: "mock", "aria-hidden": "true" }, h("div", { class: "mkh" }, h("span"), h("span"), h("span"), h("small", null, "Sirf design ki jhalak")), h("div", { class: "mkg" }, mock("Clicks", "—"), mock("Visitors", "—"), mock("Kamai", "—"), mock("Pending", "—")), bars,
           h("div", { class: "mkr" }, h("span", null, "🇮🇳 India"), h("i")), h("div", { class: "mkr s2" }, h("span", null, "📱 Mobile"), h("i")), h("div", { class: "mkr s3" }, h("span", null, "✈️ Telegram"), h("i")))));
       var sec = h("section", { class: "lsec", id: "security" }, h("div", { class: "in" }, h("p", { class: "kick2" }, "Security"), h("h2", null, t("Aapka paisa aur data surakshit")),
@@ -444,9 +465,9 @@
       if (hs === "forgot") {
         var e1 = h("input", { class: "inp", type: "email", autocomplete: "email", placeholder: "aap@gmail.com" }), b = h("button", { class: "btn full" }, t("Reset link bhejo")), out = h("p", { class: "mu sm" });
         b.addEventListener("click", function () { if (!/@/.test(e1.value)) { toast("Sahi email daalo"); return; } b.disabled = true; api("POST", "/api/auth/forgot", { email: e1.value.trim() }).then(function (r) { b.disabled = false;
-          out.textContent = r && r.ok ? "✅ Agar is email se account hai to reset link " + (r.mailOn ? "email (aur spam folder)" : "") + (r.mailOn ? " aur " : "") + "Telegram bot (agar juda hai) par bheja gaya. 30 minute tak chalega." : em(r); }); });
-        authShell("🔑 " + t("Password bhool gaye?"), h("div", null, h("p", { class: "mu" }, "Apna email daalo — naya password banane ka link bhejenge."), h("label", { class: "f" }, "Email"), e1, b, out,
-          h("p", { class: "mu sm" }, "Telegram bot se account bana tha? Bot me /login bhejo — bina password website khul jayegi."), h("p", { class: "center" }, h("a", { href: "#/login" }, "← Login"))));
+          out.textContent = r && r.ok ? "✅ Agar is email ka account Telegram se juda hai to reset link ASB Links bot par bheja gaya (30 minute tak)." : em(r); }); });
+        authShell("🔑 " + t("Password bhool gaye?"), h("div", null, h("p", { class: "mu" }, "Naya password banane ka link aapke ASB Links Telegram bot par aata hai."), h("label", { class: "f" }, "Email"), e1, b, out,
+          h("p", { class: "mu sm" }, "Ya seedha bot me /reset bhejo. Bot me /login bhejoge to bina password website khul jayegi."), botBtn(), h("p", { class: "center" }, h("a", { href: "#/login" }, "← Login"))));
         b.style.marginTop = "14px"; return true;
       }
       if (hs.indexOf("reset/") === 0) {
@@ -454,12 +475,6 @@
         bb.addEventListener("click", function () { er.textContent = ""; if (p1.value.length < 6) { er.textContent = "Kam se kam 6 akshar"; return; } if (p1.value !== p2.value) { er.textContent = "Dono password ek jaise nahi"; return; }
           bb.disabled = true; api("POST", "/api/auth/reset", { t: tk, password: p1.value }).then(function (r) { bb.disabled = false; if (!r || !r.ok) { er.textContent = em(r); return; } A.setTok(r.token); toast("✅ Naya password set — baaki sab device se logout"); history.replaceState(null, "", location.pathname + "#/dash"); A.route(); }); });
         authShell("🔑 " + t("Naya password banao"), h("div", null, h("label", { class: "f" }, "Naya password"), p1, h("label", { class: "f" }, "Phir se"), p2, er, bb)); bb.style.marginTop = "14px"; return true;
-      }
-      if (hs.indexOf("verify/") === 0) {
-        var vt = hs.slice(7), msg = h("p", null, "⏳ Verify ho raha hai…");
-        authShell("📧 Email verify", h("div", null, msg, h("a", { class: "btn full", href: "#/dash" }, "Dashboard kholo")));
-        api("POST", "/api/auth/verify", { t: vt }).then(function (r) { msg.textContent = r && r.ok ? "✅ Email verify ho gaya. Ab withdraw bhi kar sakte ho." : "⏳ " + em(r) + " — Profile me dobara 'Email verify karo' dabao."; });
-        return true;
       }
       return false;
     }

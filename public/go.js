@@ -3,6 +3,10 @@
 (function () {
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
+  /* v52: apni banayi chhoti aawaz (WebAudio, koi file nahi) */
+  var ACX = null;
+  function sfx(ok) { try { if (localStorage.getItem("asb_snd") === "0") return; ACX = ACX || new (window.AudioContext || window.webkitAudioContext)(); var c = ACX, t0 = c.currentTime;
+    (ok ? [[660, 0, .09], [990, .08, .14]] : [[220, 0, .15]]).forEach(function (n) { var o = c.createOscillator(), gn = c.createGain(); o.frequency.value = n[0]; gn.gain.setValueAtTime(0.0001, t0 + n[1]); gn.gain.exponentialRampToValueAtTime(ok ? 0.1 : 0.04, t0 + n[1] + 0.01); gn.gain.exponentialRampToValueAtTime(0.0001, t0 + n[1] + n[2]); o.connect(gn); gn.connect(c.destination); o.start(t0 + n[1]); o.stop(t0 + n[1] + n[2] + 0.02); }); } catch (e) {} }
   try { if (document.referrer && document.referrer.indexOf(location.host) < 0 && !sessionStorage.getItem("asb_ref0")) sessionStorage.setItem("asb_ref0", document.referrer); } catch (e) {}
   var CFG = {}; try { CFG = JSON.parse($("cfg").textContent || "{}"); } catch (e) {}
   var code = (location.pathname.replace(/^\/+/, "").split("/")[0] || "").replace(/[^A-Za-z0-9_-]/g, "");
@@ -56,7 +60,6 @@
       WAIT = r.wait || WAIT;
       $("ttl").textContent = r.title ? "🔗 " + r.title : "🔗 Aapka link taiyaar hai";
       setCap(r.captcha, r.token); $("go1").disabled = false; $("spw").hidden = true; $("s1").hidden = false;
-      if (r.ts) turnstile(r.ts);
       try { $("ans").focus({ preventScroll: true }); } catch (e) {}
     });
   }
@@ -68,26 +71,18 @@
   }
   $("gopw").addEventListener("click", function () { var v = $("pwi").value; if (!v) { $("epw").textContent = "Password likho"; return; } LPW = v; start(); });
   $("pwi").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); $("gopw").click(); } });
-  /* v51: Cloudflare Turnstile (admin ne key daali ho tab) — code ki jagah */
-  var TS = "";
-  function turnstile(key) {
-    var w = $("tsw"); w.hidden = false; if (w.getAttribute("data-on")) return; w.setAttribute("data-on", "1");
-    var d = document.createElement("div"); w.appendChild(d);
-    window.__tsok = function () { window.turnstile.render(d, { sitekey: key, callback: function (t) { TS = t; $("ans").value = "OK000"; solve(); } }); };
-    var s = document.createElement("script"); s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?onload=__tsok&render=explicit"; s.async = true; document.head.appendChild(s);
-  }
   function solve() {
     if (busy) return; var a = $("ans").value.replace(/\s+/g, "").toUpperCase();
-    if (a.length < 5 && !TS) { $("e1").textContent = "Poora code likho (5 akshar)"; return; }
+    if (a.length < 5) { $("e1").textContent = "Poora code likho (5 akshar)"; return; }
     busy = true; $("go1").disabled = true; $("e1").textContent = "";
-    call("POST", "/api/go/" + encodeURIComponent(code) + "/solve", { token: TOKEN, answer: a, env: env(), ts: TS }).then(function (r) {
+    call("POST", "/api/go/" + encodeURIComponent(code) + "/solve", { token: TOKEN, answer: a, env: env() }).then(function (r) {
       busy = false; $("go1").disabled = false;
       if (r && r.ok) {
-        TOKEN = r.token; PAGES = r.pages || PAGES; PW = r.pw || PW;
+        sfx(true); TOKEN = r.token; PAGES = r.pages || PAGES; PW = r.pw || PW;
         if (PAGES > 1) { save({ t: TOKEN, exp: Date.now() + 25 * 60e3 }); $("go1").disabled = true; $("go1").textContent = "✅ Sahi! Agla step khul raha hai…"; location.href = pageUrl(2); return; }
         step2(r.wait || WAIT); return;
       }
-      if (r && r.captcha) setCap(r.captcha, r.token);
+      sfx(false); if (r && r.captcha) setCap(r.captcha, r.token);
       $("e1").textContent = r && r.error === "wrong_code" ? "❌ Code galat hai — naya code likho" : r && r.error === "expired" ? "⏳ Code purana ho gaya — naya code likho" : r && r.error === "too_many_requests" ? "⏳ Bahut zyada try — thoda ruko" : "📶 Dikkat hui — dobara try karo";
     });
   }
@@ -99,7 +94,7 @@
       var left = Math.max(0, end - Date.now()); $("sec").textContent = Math.ceil(left / 1000);
       arc.style.strokeDashoffset = String(L * (left / (w * 1000)));
       if (left > 0) { setTimeout(tick, 250); return; }
-      $("sec").textContent = "✓"; $("go2").disabled = false; $("go2").classList.add("go");
+      $("sec").textContent = "✓"; sfx(true); $("go2").disabled = false; $("go2").classList.add("go");
       if (P < PAGES) { $("go2").textContent = "➡ Aage badho · Step " + (P + 1) + " / " + PAGES; $("s2t").textContent = "Bas " + (PAGES - P) + " step aur — phir aapka link khulega."; }
       else { $("go2").textContent = "Continue ➜"; $("s2t").textContent = "Link taiyaar hai — Continue dabao."; }
     })();

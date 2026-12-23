@@ -23,7 +23,7 @@ const clean = (v, n) => String(v || "").replace(/[\u0000-\u001f<>]/g, "").trim()
 
 function mount(app, store, cfg, h) {
   const { S, jsonBody, ipOf, ownerHashOf } = h; const touch = h.touch || (() => {});
-  let AX = null; const AX_MAIL = h.mail || require("./mail").create(cfg);       // v51: account security (neeche mount)
+  let AX = null;                                                                  // v51: account security (neeche mount) · v52: email nahi — sab Telegram bot se
   const rate = cfg.PAYOUT_PER_VIEW_USD, srate = cfg.SHORT_PER_1000_USD / 1000;     // v50: shortener visit ka alag rate
   const dayKey = (ms) => new Date(ms + cfg.TZ_OFFSET_MIN * 60000).toISOString().slice(0, 10);
   const rlAuth = limiter({ windowMs: 10 * 60e3, max: 15, key: (r) => "a|" + ipOf(r) });
@@ -93,7 +93,6 @@ function mount(app, store, cfg, h) {
       await AX.refCheck(a, req, devOf(req)).catch((e) => console.error("refCheck", e));
       await AX.afterLogin(req, a).catch(() => {});
       if (h.notify) h.notify.send("🆕 <b>Naya user (website)</b>\n" + h.notify.esc(a.name) + " · " + h.notify.esc(maskMail(a.email)) + (a.refBy ? "\n👥 refer se" : ""));
-      if (AX_MAIL.on) { const tv = S.sign({ t: "ev", a: a._id, e: a.email, exp: Date.now() + 24 * 3600e3 }); AX_MAIL.send(a.email, "ASB Links: email verify karo", AX_MAIL.wrap("Swagat hai! Email verify karo", "ASB Links me account ban gaya. Neeche button dabao — email verify ho jayega.", ["Email verify karo", (cfg.PUBLIC_URL || "") + "/#/verify/" + tv])).catch(() => {}); }
       res.json({ ok: true, token: tokenFor(a), me: pub(a), claimed });
     } catch (e) { console.error("signup", e); res.status(500).json({ ok: false, error: "server" }); }
   });
@@ -181,7 +180,6 @@ function mount(app, store, cfg, h) {
     const lock = await phoneLock(a);
     if (lock) return { st: 403, ok: false, error: "phone_lock", lock };
     if (!a.pay || !METHODS[a.pay.method]) return { st: 400, ok: false, error: "set_payment" };
-    if (AX_MAIL.on && !a.ev && !/@t\.links$/.test(a.email) && !a.tg) return { st: 400, ok: false, error: "verify_email" };     // v51: mail chalu ho to email verify zaroori
     const m = await money(a), usd = r6(Number(usdIn || 0));
     if (!(usd > 0)) return { st: 400, ok: false, error: "bad_amount" };
     if (usd < cfg.MIN_WITHDRAW_USD) return { st: 400, ok: false, error: "below_min", min: cfg.MIN_WITHDRAW_USD };
@@ -262,7 +260,6 @@ function mount(app, store, cfg, h) {
       if (a) {
         const txt = WD_MSG[st] + " ($" + Number(w.usd).toFixed(2) + ")" + (note ? "\nNote: " + clean(note, 200) : "");
         if (a.tg && h.hub && h.hub.userMsg) h.hub.userMsg(a.tg, "💸 <b>Withdraw update</b>\n" + txt.replace(/[<>&]/g, "")).catch(() => {});
-        if (AX_MAIL.on && !/@t\.links$/.test(a.email)) AX_MAIL.send(a.email, "ASB Links: withdraw update", AX_MAIL.wrap("Withdraw update", AX_MAIL.esc(txt))).catch(() => {});
       }
     }
     return ok;
@@ -272,7 +269,7 @@ function mount(app, store, cfg, h) {
     res.json({ ok: await store.updateAccount(String(req.params.id), { banned: (req.body || {}).banned !== false }) });
   });
 
-  AX = require("./acctx").mount(app, store, cfg, { S, jsonBody, ipOf, need, notify: h.notify, mail: AX_MAIL, hub: h.hub || {}, pub, tokenFor, money });
-  return { wdSet, acctOf, need, isAdmin, money, withdrawCore, tokenFor, pub, METHODS, pwHash, AX, mail: AX_MAIL };
+  AX = require("./acctx").mount(app, store, cfg, { S, jsonBody, ipOf, need, notify: h.notify, hub: h.hub || {}, pub, tokenFor, money });
+  return { wdSet, acctOf, need, isAdmin, money, withdrawCore, tokenFor, pub, METHODS, pwHash, AX };
 }
 module.exports = { mount, pwHash, pwOk };

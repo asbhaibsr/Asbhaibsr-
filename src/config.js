@@ -64,9 +64,9 @@ function load(over = {}) {
     // ads ki setting Main App se aati hai (bot me /ads) — yahan sirf address. Khali = MAIN_APP_URL/api/webad
     AD_CFG_URL: trimUrl(e.AD_CFG_URL) || (MAIN_APP_URL ? MAIN_APP_URL + "/api/webad" : ""),
     // v50.1: naqli click rok
+    SHORT_IP_OWNER_CAP: num(e.SHORT_IP_OWNER_CAP, 12),     // v52: ek IP 24h me itne alag logon ke link par hi paid visit (zyada = click farm / VPN)
     SHORT_DEV_DAILY_CAP: num(e.SHORT_DEV_DAILY_CAP, 30),    // ek phone / browser se din me max paid visits
     SHORT_MIN_SOLVE_MS: num(e.SHORT_MIN_SOLVE_MS, 1800),    // captcha itni jaldi (ms) bhara = bot, paisa nahi
-    PROXYCHECK_KEY: String(e.PROXYCHECK_KEY || "").trim(),  // optional: proxycheck.io ki free key (1000 jaanch / din) — VPN / proxy / server IP pakadne ke liye
     // v50.1: DB bharne se pehle Telegram me archive + doosra free MongoDB
     MONGODB_URI_2: String(e.MONGODB_URI_2 || "").trim(),    // doosra free Atlas cluster (alag project me) — naye short links wahan
     // v50.3: alag Telegram bot "ASB Links: Short & Earn" — isi service ke andar (token na ho to band)
@@ -91,13 +91,8 @@ function load(over = {}) {
     ARCHIVE_HARD_MB: num(e.ARCHIVE_HARD_MB, 480),           // har DB itna bhara = naye link band (purane chalte rahenge)
     ARCHIVE_IDLE_DAYS: num(e.ARCHIVE_IDLE_DAYS, 7),         // sirf wo link jo itne din se kisi ne nahi khole
     ARCHIVE_BATCH: num(e.ARCHIVE_BATCH, 20000),             // ek file me itne link
-    // v51: in sab ki key Asad dale tabhi chalu — warna band (site phir bhi chalti hai)
-    MAIL_FROM: String(e.MAIL_FROM || "").trim(),                     // jaise "ASB Links <no-reply@aapka-domain.com>"
-    RESEND_API_KEY: String(e.RESEND_API_KEY || "").trim(),           // resend.com (free 3000 mail / mahina)
-    BREVO_API_KEY: String(e.BREVO_API_KEY || "").trim(),             // ya brevo.com (free 300 mail / din)
-    TURNSTILE_SITEKEY: String(e.TURNSTILE_SITEKEY || "").trim(),     // Cloudflare Turnstile (free) — captcha ki jagah
-    TURNSTILE_SECRET: String(e.TURNSTILE_SECRET || "").trim(),
-    SAFE_BROWSING_KEY: String(e.SAFE_BROWSING_KEY || "").trim(),     // Google Safe Browsing (free) — malware / phishing link rok
+    // v52: koi bahar ki service nahi (email / captcha / link check sab apna)
+    LSTAT_DAYS: num(e.LSTAT_DAYS, 35),                               // v52: har link ke roz ke stats itne din (free DB chhota rahe)
     API_CORS_ORIGINS: String(e.API_CORS_ORIGINS || "").trim(),       // API v1 kis website se browser me chale (khaali = sab)
     SHORT_DOMAINS: String(e.SHORT_DOMAINS || "").split(",").map((x) => trimUrl(x.trim())).filter((x) => /^https:\/\/[a-z0-9.-]+$/i.test(x)),   // aur short domain (jaise https://asb.link)
     SHORT_BLOCK_DOMAINS: String(e.SHORT_BLOCK_DOMAINS || "").split(",").map((x) => x.trim().toLowerCase().replace(/^www\./, "")).filter(Boolean),

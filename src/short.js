@@ -1,5 +1,5 @@
 "use strict";
-/* v50 · 🔗 ASB Links — link shortener (GPLinks / Shareus jaisa).
+/* v50 · 🔗 ASB Links — link shortener.
    - Koi bhi user (account se) link banata hai: website se ya API se (movies bot: /api?api=KEY&url=...)
    - Link kholne wala: page (ads + upload site ki cheezein) -> captcha code -> thoda intezaar -> asli link
    - Har asli visit par link banane wale ko kamai (SHORT_PER_1000_USD). Withdraw / ek-phone rule wahi purane.
@@ -113,19 +113,13 @@ function mount(app, store, cfg, h) {
   const DEVDAY = new Map(), DSEEN = new Map(), PXC = new Map();
   const gc2 = setInterval(() => { const now = Date.now(); for (const [k, v] of DEVDAY) if (v.reset <= now) DEVDAY.delete(k); for (const [k, t] of DSEEN) if (now - t > DAY) DSEEN.delete(k); for (const [k, v] of PXC) if (now - v.at > DAY) PXC.delete(k); }, 10 * 60e3); if (gc2.unref) gc2.unref();
   const IN_TZ = /^Asia\/(Kolkata|Calcutta)$/;
-  // optional: proxycheck.io (free key, 1000 / din) — VPN / proxy / hosting server ka IP? jawab 1 din yaad
-  let pxDay = { d: "", n: 0 };
-  async function isProxy(req) {
-    if (!cfg.PROXYCHECK_KEY) return false;
-    const ip = ipOf(req); if (!/^[0-9a-f.:]+$/i.test(ip)) return false;
-    const c = PXC.get(ip); if (c) return c.v;
-    const d = dayKey(Date.now()); if (pxDay.d !== d) pxDay = { d, n: 0 }; if (pxDay.n >= 950) return false; pxDay.n++;
-    const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), 2500);
-    try {
-      const r = await fetch(`https://proxycheck.io/v2/${encodeURIComponent(ip)}?key=${encodeURIComponent(cfg.PROXYCHECK_KEY)}&vpn=1`, { signal: ctrl.signal }); const j = await r.json();
-      const v = !!(j && j[ip] && (j[ip].proxy === "yes" || /hosting|business/i.test(String(j[ip].type || ""))));
-      if (PXC.size > 50000) PXC.clear(); PXC.set(ip, { v, at: Date.now() }); return v;
-    } catch (e) { return false; } finally { clearTimeout(tm); }
+  // v52: apna "farm" check (koi bahar ki service nahi): ek IP se 24 ghante me bahut alag-alag logon ke link par paid visit = VPN / server / click farm
+  const IPOWN = new Map();
+  setInterval(() => { const now = Date.now(); for (const [k, v] of IPOWN) if (v.reset <= now) IPOWN.delete(k); }, 10 * 60e3).unref();
+  function isFarm(ip, owner) {
+    const now = Date.now(); let x = IPOWN.get(ip); if (!x || x.reset <= now) { x = { s: new Set(), reset: now + DAY }; IPOWN.set(ip, x); }
+    if (IPOWN.size > 200000) IPOWN.clear();
+    x.s.add(owner); return x.s.size > cfg.SHORT_IP_OWNER_CAP;
   }
   /* kaun sa visit paisa wala? — naqli ho to "sus" (roka gaya) me ginta hai. Wajah: r */
   async function judge(link, ip, req, tk) {
@@ -146,7 +140,7 @@ function mount(app, store, cfg, h) {
     let dd = null; if (tk.d) { dd = DEVDAY.get(tk.d); if (!dd || dd.reset <= now) { dd = { n: 0, reset: now + DAY }; DEVDAY.set(tk.d, dd); } if (dd.n >= cfg.SHORT_DEV_DAILY_CAP) return { ok: false, r: "cap" }; }
     const hk = hopOf(req); let hd = HOPDAY.get(hk); if (!hd || hd.reset <= now) { hd = { n: 0, reset: now + DAY }; HOPDAY.set(hk, hd); }
     if (hd.n >= cfg.SHORT_HOP_DAILY_CAP) return { ok: false, r: "cap" };
-    if (await isProxy(req)) return { ok: false, r: "vpn" };
+    if (isFarm(ip, link.acct)) return { ok: false, r: "vpn" };
     if (SEEN.size > 400000) SEEN.clear(); if (IPDAY.size > 200000) IPDAY.clear(); if (HOPDAY.size > 200000) HOPDAY.clear(); if (DSEEN.size > 400000) DSEEN.clear(); if (DEVDAY.size > 200000) DEVDAY.clear();
     SEEN.set(sk, now); d.n++; hd.n++; if (tk.d) { DSEEN.set(tk.d + "|" + link._id, now); dd.n++; }
     return { ok: true };
@@ -208,7 +202,7 @@ function mount(app, store, cfg, h) {
   async function createLink(acct, b, req) {
     const url = okUrl(String(b.url || ""), selfHosts, cfg.SHORT_BLOCK_DOMAINS);
     if (!url) return { error: "bad_url" };
-    const chk = LX ? await LX.checkUrl(url) : {};                 // v51: blocklist, IP wale link, Safe Browsing
+    const chk = LX ? await LX.checkUrl(url) : {};                 // v51/v52: blocklist, IP wale link, apna khatarnaak-link check
     if (chk.block) return { error: chk.block };
     const lh = lhOf(url);
     const alias = String(b.alias || "").trim();
@@ -292,7 +286,7 @@ function mount(app, store, cfg, h) {
     KC.clear(); await store.updateAccount(a._id, { apiKeyH: null, apiKey4: null, apiKey: null }); res.json({ ok: true });
   });
 
-  // 🤖 public API — GPLinks / Shareus jaisa format (movies bot me SHORTLINK_URL + SHORTLINK_API daalte hi chal jata hai)
+  // 🤖 public API — aam shortener format (movies bot me SHORTLINK_URL + SHORTLINK_API daalte hi chal jata hai)
   //   GET /api?api=KEY&url=https://...&alias=naam(optional)&format=text(optional)
   const rlApi = limiter({ windowMs: 60e3, max: 120, key: (r) => "api|" + String(r.query.api || "").slice(0, 60) + "|" + ipOf(r) });
   async function apiAcct(key) {
@@ -358,7 +352,7 @@ function mount(app, store, cfg, h) {
         if (!LX.pwOk(p, code, L.pwh)) return res.status(401).json({ ok: false, error: "wrong_password", title: L.title });
       }
       if (!req.query.again) { hit(L).clicks++; if (LX) LX.click(L); }
-      res.json({ ok: true, title: L.title, wait: TW, ts: TS_ON ? cfg.TURNSTILE_SITEKEY : "", ...capPack(code, ipHash(req)) });
+      res.json({ ok: true, title: L.title, wait: TW, ...capPack(code, ipHash(req)) });
     } catch (e) { console.error("go start", e); res.status(500).json({ ok: false, error: "server" }); }
   });
   app.post("/api/go/:code/solve", rlSolve, jsonBody, async (req, res) => {
@@ -367,7 +361,6 @@ function mount(app, store, cfg, h) {
     const ans = String(b.answer || "").toUpperCase().replace(/\s+/g, "").slice(0, 10);
     const a1 = Buffer.from(S.hash("cap|" + ans + "|" + tk.n)), a2 = Buffer.from(String(tk.a));
     let pass = a1.length === a2.length && crypto.timingSafeEqual(a1, a2);
-    if (!pass && TS_ON && b.ts) pass = await turnstileOk(String(b.ts).slice(0, 2048), ipOf(req));     // v51: Cloudflare Turnstile (key ho tab)
     if (!pass) return res.json({ ok: false, error: "wrong_code", ...capPack(code, ipHash(req)) });
     const now = Date.now(), e = b.env && typeof b.env === "object" ? b.env : {};
     // v50.1: browser ki jaanch — automation (webdriver), screen 0, phone / browser ki pehchan (device id), time zone
@@ -408,7 +401,7 @@ function mount(app, store, cfg, h) {
       const reason = REASONS[b.reason] ? b.reason : "other";
       const n = await store.addReport(code, ipHash(req), reason + (b.note ? ": " + String(b.note).replace(/[\u0000-\u001f<>]/g, " ").slice(0, 150) : ""));
       await store.setReports(code, n);
-      if (n >= cfg.SHORT_REPORT_HIDE_AT) { await store.setHidden(code, true); dropLink(code); }
+      if (n >= cfg.SHORT_REPORT_HIDE_AT) { await store.setHidden(code, true); dropLink(code); const L0 = await getLink(code).catch(() => null); if (LX && L0 && L0.link) LX.strike(L0.link).catch(() => {}); }
       res.json({ ok: true });
     } catch (e) { console.error("report", e); res.status(500).json({ ok: false, error: "server" }); }
   });
@@ -468,12 +461,6 @@ function mount(app, store, cfg, h) {
     const code = String(req.params.code || "");
     if (!CODE_RE.test(code) || RESERVED.has(code.toLowerCase())) return next();
     sendPage(req, res);
-  }
-  const TS_ON = !!(cfg.TURNSTILE_SITEKEY && cfg.TURNSTILE_SECRET);
-  async function turnstileOk(tok, ip) {
-    const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), 6000);
-    try { const r = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", signal: ctrl.signal, headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ secret: cfg.TURNSTILE_SECRET, response: tok, remoteip: ip }) }); return (await r.json()).success === true; }
-    catch (e) { return false; } finally { clearTimeout(tm); }
   }
   const baseFor = (a) => (a && a.dom && (cfg.SHORT_DOMAINS || []).includes(a.dom) ? a.dom.replace(/\/$/, "") : cfg.PUBLIC_URL || "");    // v51: user ka chuna short domain
   const setBotUser = (u) => { if (u && u !== LBU) { LBU = u; rebuild(); } };

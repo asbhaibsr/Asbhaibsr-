@@ -32,7 +32,7 @@
 
 - **Naqli click:** visit ka paisa tabhi jab: asli browser (bot / curl / headless / automation nahi, `accept-language` hai), captcha insaan ki speed se (`SHORT_MIN_SOLVE_MS` 1.8 sec se pehle = bot),
   wahi network captcha + link par, ek IP + ek phone (device id) se ek link par 24h me 1, din me `SHORT_IP_DAILY_CAP` / `SHORT_DEV_DAILY_CAP`, link banane wale ka apna network nahi,
-  Cloudflare ke peeche ho to IP ka desh vs phone ka time zone (VPN). Optional `PROXYCHECK_KEY` (proxycheck.io free 1000 jaanch / din) se VPN / server IP. Roke gaye visits "🚫 naqli roke" me dikhte hain.
+  IP ka desh vs phone ka time zone (VPN). v52: apna click-farm check (ek IP se bahut alag logon ke link par visit = paisa nahi) se VPN / server IP. Roke gaye visits "🚫 naqli roke" me dikhte hain.
 - **Halka data:** short link document chhota (≈300 byte), lamba URL index me nahi (12 akshar ka hash). Kamai account par seedhi ginti (`sv`) — dashboard poore DB ko nahi padhta.
   Free Atlas me sirf 100 kaam / sec — isliye clicks memory me jama ho kar har 10 sec ek saath likhe jaate hain.
 - **Doosra free MongoDB:** `MONGODB_URI_2` = naye Atlas project ka free cluster. Naye short links wahan; paise ka data (accounts, withdraw, daily) pehle wale me.
@@ -197,4 +197,9 @@ Copyright by - @asbhaibsr
 
 **Bot:** kai bot (admin panel → Bots, token DB me encrypted), webhook / health / rate limit / retry / duplicate rok. User: /account /balance /stats /links /toplinks /history /withdraw /setpay /referral /api /support (photo bhi) /ticket /language /settings /website /privacy /login /link CODE /disconnect /help. Khabar: naya referral, milestone (100 / 1000 / 10000 / 1 lakh), roz raat 9 baje ka hisaab, Sunday report, withdraw status, login alert, broadcast. Admin (ADMIN_TG_ID + staff): /admin /sstats /users /user /search /ban /unban /alinks /link /disable /enable /withdrawals /approve /paid /reject /adjust /broadcast /tickets /reply /close /maintenance /logs /health /backup /staff /bots — zaroori kaam par "Haan" button.
 
-**Optional keys (na ho to woh hissa band, baaki site chalti hai):** `MAIL_FROM` + `RESEND_API_KEY` ya `BREVO_API_KEY` (email), `TURNSTILE_SITEKEY` + `TURNSTILE_SECRET` (Cloudflare captcha), `SAFE_BROWSING_KEY` (Google), `API_CORS_ORIGINS`, `SHORT_DOMAINS` (jaise `https://asb.link` — DNS Koyeb par point karna aapka kaam).
+## v52 — sab apna, koi bahar ki service nahi, 1 lakh users
+- Email service hata di: password reset sirf ASB Links Telegram bot par (website "Password bhool gaye?" ya bot me /reset). Login alert, withdraw status, tickets sab bot se.
+- Bahar ka captcha aur link-check hata diya: apna captcha, apna khatarnaak-link check (khatarnaak file, phishing jaisa naam, ajeeb host), 3 link report se band = domain apne aap block. Bahar ki VPN-check service ki jagah apna click-farm check (`SHORT_IP_OWNER_CAP`, default 12).
+- Website par kisi doosri site / brand ka naam nahi (test isko check karta hai). Payment ke naam (UPI waghera) withdraw settings me hi hain, aur share button WhatsApp / Telegram kholte hain.
+- Apni banayi aawaz (WebAudio, koi sound file nahi) — Profile me band kar sakte ho.
+- 1 lakh users: account ka roz ka jod (astat) alag, stats aggregation se (pehle 5000 par ruk jaata tha), broadcast / backup ek-ek account padhte hain (pehle 1000 par ruk jaate the), landing stats 2 min cache, gzip compression, link stats `LSTAT_DAYS` (35 din), DB 400 MB par purane link-stats apne aap saaf.

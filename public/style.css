@@ -414,3 +414,4 @@ body{font-size:1rem;line-height:1.55}
 @media (max-width:560px){.lnav .fsc,.lnav .lgb,.top .fsc,.top .lgb{display:none}.lnav .in{gap:8px}.top{gap:8px}.lnav .lbtn.ghost[href$="login"]{display:none}.sp-page .nl{display:none}.bal{padding:6px 10px}}
 @media (max-width:380px){.top .thb{display:none}}
 .bal{white-space:nowrap}
+.btn[hidden],.lbtn[hidden]{display:none!important}

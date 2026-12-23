@@ -60,8 +60,8 @@ function mount(app, store, cfg, h) {
   app.get("/api/admin/overview", async (req, res) => {
     const day = new Date(Date.now() + cfg.TZ_OFFSET_MIN * 60000).toISOString().slice(0, 10);
     const [users, pend, tickets, ps] = await Promise.all([store.countAccounts({}), store.adminWithdrawals("pending"), T.count({ status: { $in: ["open", "pending"] } }), store.publicStats()]);
-    const todayRows = await store.col("lstat").find({ day }, { limit: 20000 });
-    res.json({ ok: true, users, links: ps.links, views: ps.views, today: { v: todayRows.reduce((x, r) => x + (r.v || 0), 0), c: todayRows.reduce((x, r) => x + (r.c || 0), 0) },
+    const td = (await store.col("astat").sum({ day }, null, ["v", "c"]))[0] || {};
+    res.json({ ok: true, users, links: ps.links, views: ps.views, today: { v: td.v || 0, c: td.c || 0 },
       pendingWd: pend.length, pendingUsd: Math.round(pend.reduce((x, w) => x + w.usd, 0) * 100) / 100, openTickets: tickets, mem: Math.round(process.memoryUsage().rss / 1048576), up: Math.round(process.uptime()), role: req.admin && req.admin.role });
   });
 
@@ -164,8 +164,8 @@ function mount(app, store, cfg, h) {
   /* ---------- backup (Telegram log channel par) ---------- */
   async function backup() {
     const tok = cfg.TG_BOT_TOKEN || cfg.LINKS_BOT_TOKEN, ch = cfg.TG_LOG_CHANNEL; if (!tok || !ch) return { ok: false, error: "no_telegram" };
-    const parts = [];
-    const accts = await store.allAccounts({}, { limit: 1000000 }); accts.forEach((a) => { const c = { ...a }; delete c.pw; delete c.totp; parts.push(JSON.stringify({ c: "accounts", d: c })); });
+    const parts = [];          // v52: accounts ek-ek karke (1 lakh bhi memory me ek saath nahi)
+    await store.eachAccount({}, (a) => { const c = { ...a }; delete c.pw; delete c.totp; parts.push(JSON.stringify({ c: "accounts", d: c })); }, { pw: 0, totp: 0 });
     for (const st of ["pending", "approved", "complete", "cancelled", "returned"]) (await store.adminWithdrawals(st)).forEach((w) => parts.push(JSON.stringify({ c: "withdrawals", d: w })));
     for (const [n, col] of [["ledger", LED], ["tickets", T], ["settings", SET], ["staff", STAFF], ["announcements", ANN]]) (await col.find({}, { limit: 100000 })).forEach((d) => parts.push(JSON.stringify({ c: n, d })));
     const gz = zlib.gzipSync(Buffer.from(parts.join("\n"))), name = "asb-links-backup-" + new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-") + ".jsonl.gz";

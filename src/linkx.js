@@ -6,7 +6,8 @@
    - Account ke stats (sab links mila kar). CSV website par hi banta hai.
    - QR code (SVG) sirf apni site ke short link ka.
    - Link security: blocklist / allowlist (admin), IP-address wale link, user@host wale link band; punycode / ajeeb TLD = admin ke liye flag;
-     Google Safe Browsing (SAFE_BROWSING_KEY ho tab). Visit ke time bhi blocklist check — admin domain band kare to purane link bhi band. */
+     v52: apna khatarnaak-link check (koi bahar ki service nahi): khatarnaak file, phishing jaisa naam, bahut lamba / ajeeb host;
+     report se 3 link band hue to us domain ko apne aap block (admin ko khabar). Visit ke time bhi blocklist check. */
 const crypto = require("crypto");
 const { limiter } = require("./security");
 
@@ -15,12 +16,14 @@ const SUS_TLD = /\.(zip|mov|tk|ml|ga|cf|gq|cam|rest|click|country|kim|xyz)$/i;
 
 function mount(app, store, cfg, h) {
   const { jsonBody, ipOf, need, short, isAdmin } = h;
-  const C = store.col("lstat");
+  const C = store.col("lstat"), AC = store.col("astat");      // v52: astat = account ka roz ka jod (1 lakh users par bhi halka)
+  const KEEP = Math.max(7, Math.min(180, Number(cfg.LSTAT_DAYS) || 35));
   const dayKey = (ms) => new Date(ms + cfg.TZ_OFFSET_MIN * 60000).toISOString().slice(0, 10);
   const rlMe = limiter({ windowMs: 60e3, max: 60, key: (r) => "lx|" + ipOf(r) });
   if (store.db) {
     C.c.createIndex({ acct: 1, day: 1 }).catch(() => {}); C.c.createIndex({ code: 1, day: 1 }).catch(() => {});
-    C.c.createIndex({ at: 1 }, { expireAfterSeconds: 180 * 86400 }).catch(() => {});
+    C.c.createIndex({ at: 1 }, { expireAfterSeconds: KEEP * 86400 }).catch(() => {}); C.c.createIndex({ day: 1 }).catch(() => {});
+    AC.c.createIndex({ acct: 1, day: 1 }).catch(() => {}); AC.c.createIndex({ day: 1 }).catch(() => {}); AC.c.createIndex({ at: 1 }, { expireAfterSeconds: KEEP * 86400 }).catch(() => {});
   }
 
   /* ---------- block / allow list ---------- */
@@ -35,14 +38,25 @@ function mount(app, store, cfg, h) {
   }
   const hostOf = (u) => { try { return new URL(u).hostname.toLowerCase().replace(/^www\./, ""); } catch (e) { return ""; } };
   const inSet = (host, set) => { for (const d of set) if (host === d || host.endsWith("." + d)) return true; return false; };
-  async function sbCheck(url) {
-    if (!cfg.SAFE_BROWSING_KEY) return false;
-    const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), 4000);
-    try {
-      const r = await fetch("https://safebrowsing.googleapis.com/v4/threatMatches:find?key=" + encodeURIComponent(cfg.SAFE_BROWSING_KEY), { method: "POST", signal: ctrl.signal, headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ client: { clientId: "asb-links", clientVersion: "51" }, threatInfo: { threatTypes: ["MALWARE", "SOCIAL_ENGINEERING", "UNWANTED_SOFTWARE", "POTENTIALLY_HARMFUL_APPLICATION"], platformTypes: ["ANY_PLATFORM"], threatEntryTypes: ["URL"], threatEntries: [{ url }] } }) });
-      const j = await r.json().catch(() => ({})); return !!(j.matches && j.matches.length);
-    } catch (e) { return false; } finally { clearTimeout(tm); }
+  // apna risk check: { block } / { flag } / {}
+  const BAD_EXT = /\.(scr|bat|cmd|vbs|vbe|ps1|jse|wsf|hta|pif|cpl|lnk)(\?|#|$)/i, RISKY_EXT = /\.(exe|msi|apk|jar|dmg|iso)(\?|#|$)/i;
+  const PHISH = /(log-?in|sign-?in|verify|verification|secure|account|wallet|recover|unlock|update|kyc|otp|bonus|claim|reward|free-?diamond|diamonds?-?free|gift-?card|lucky|prize|winner)/i;
+  function risk(u, host) {
+    if (BAD_EXT.test(u.pathname)) return { block: "unsafe_url" };
+    const labels = host.split("."), hy = (host.match(/-/g) || []).length;
+    if (PHISH.test(host) && (hy >= 2 || labels.length >= 4)) return { block: "unsafe_url" };      // jaise secure-login-verify.example.top
+    if (labels.length > 6 || host.length > 70) return { flag: true };
+    if (RISKY_EXT.test(u.pathname) || PHISH.test(host)) return { flag: true };
+    if (/(^|\.)xn--/.test(host) || SUS_TLD.test(host)) return { flag: true };
+    return {};
+  }
+  // report se link band hua -> us domain par 1 strike; 3 strike = domain apne aap block
+  async function strike(url) {
+    const host = hostOf(url); if (!host) return;
+    const L = await lists(); if (inSet(host, L.allow)) return;
+    await store.col("domain_strikes").update(host, { $inc: { n: 1 }, $set: { at: Date.now() } }, true);
+    const d = await store.col("domain_strikes").get(host);
+    if (d && d.n >= 3 && !inSet(host, L.block)) { await store.col("blocked").update(host, { $set: { at: Date.now(), auto: true } }, true); BL.at = 0; short.clearCache(); if (h.notify) h.notify.send("🚫 <b>Domain apne aap block</b>: " + host + " (3 link report se band hue). Galat ho to admin panel → Domains se hatao."); }
   }
   // naya link banne se pehle: { block: "wajah" } ya { flag: true } ya {}
   async function checkUrl(url) {
@@ -53,8 +67,7 @@ function mount(app, store, cfg, h) {
     const L = await lists();
     if (inSet(host, L.block)) return { block: "blocked_domain" };
     if (L.allowOnly && !inSet(host, L.allow)) return { block: "not_allowed" };
-    if (await sbCheck(url)) return { block: "unsafe_url" };
-    return /(^|\.)xn--/.test(host) || SUS_TLD.test(host) ? { flag: true } : {};
+    return risk(u, host);
   }
   async function visitBlocked(link) { const L = await lists(); return inSet(hostOf(link), L.block); }
 
@@ -77,8 +90,11 @@ function mount(app, store, cfg, h) {
     for (const [id, x] of b) {
       const inc = { v: x.v, c: x.c }; for (const [k, n] of Object.entries(x.ct)) inc["ct." + k] = n; for (const [k, n] of Object.entries(x.dv)) inc["dv." + k] = n; for (const [k, n] of Object.entries(x.rf)) inc["rf." + k] = n;
       try { await C.update(id, { $inc: inc, $set: { code: x.code, acct: x.acct, day: x.day, at: new Date() } }, true); } catch (e) { console.error("lstat", e && e.message); }
+      if (x.acct) { const k = x.acct + "|" + x.day, a = ACC.get(k) || { acct: x.acct, day: x.day, inc: {} }; for (const [f, n] of Object.entries(inc)) a.inc[f] = (a.inc[f] || 0) + n; ACC.set(k, a); }
       if (x.v && x.acct && h.onVisits) h.onVisits(x.code, x.acct, x.v);
     }
+    for (const [k, a] of ACC) { try { await AC.update(k, { $inc: a.inc, $set: { acct: a.acct, day: a.day, at: new Date() } }, true); } catch (e) { console.error("astat", e && e.message); } }
+    ACC.clear();
   }
   const t = setInterval(() => flush().catch(() => {}), 15e3); if (t.unref) t.unref();
   function merge(rows) {
@@ -90,7 +106,7 @@ function mount(app, store, cfg, h) {
     const top = (o, n) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => ({ k, v }));
     return { v: out.v, c: out.c, countries: top(out.ct, 15), devices: top(out.dv, 3), refs: top(out.rf, 12), days: Object.values(out.days).sort((a, b) => (a.day < b.day ? -1 : 1)) };
   }
-  const sinceDay = (n) => dayKey(Date.now() - (Math.max(1, Math.min(180, n)) - 1) * DAY);
+  const sinceDay = (n) => dayKey(Date.now() - (Math.max(1, Math.min(KEEP, n)) - 1) * DAY);
 
   /* ---------- user: link details + stats ---------- */
   const CODE = /^[A-Za-z0-9_-]{6,32}$/;
@@ -112,15 +128,15 @@ function mount(app, store, cfg, h) {
   app.get("/api/me/analytics", rlMe, async (req, res) => {
     const a = await need(req, res); if (!a) return;
     const days = Number(req.query.days) || 30; await flush();
-    const rows = await C.find({ acct: a._id, day: { $gte: sinceDay(days) } }, { limit: 5000 });
-    const per = {}; rows.forEach((r) => { per[r.code] = (per[r.code] || 0) + (r.v || 0); });
-    res.json({ ok: true, stats: merge(rows), top: Object.entries(per).sort((x, y) => y[1] - x[1]).slice(0, 10).map(([code, v]) => ({ code, v })) });
+    const since = sinceDay(days), rows = await AC.find({ acct: a._id, day: { $gte: since } }, { limit: 200 });
+    const top = await C.sum({ acct: a._id, day: { $gte: since } }, "code", ["v"], { sort: { v: -1 }, limit: 10 });
+    res.json({ ok: true, keep: KEEP, stats: merge(rows), top: top.map((x) => ({ code: x._id, v: x.v })) });
   });
   app.get("/api/me/links-all", rlMe, async (req, res) => {       // My Links (sab, filter/sort website par)
     const a = await need(req, res); if (!a) return;
     const base = short.baseFor(a);
     const rows = (await store.listByAcct(a._id)).filter((p) => p.kind === "short").map((p) => pubLink(p, base));
-    res.json({ ok: true, links: rows, folders: [...new Set(rows.map((r) => r.folder).filter(Boolean))].sort() });
+    res.json({ ok: true, links: rows, total: await store.countLinks(a._id), folders: [...new Set(rows.map((r) => r.folder).filter(Boolean))].sort() });
   });
 
   /* ---------- user: badlo / band / delete ---------- */
@@ -187,6 +203,15 @@ function mount(app, store, cfg, h) {
     BL.at = 0; short.clearCache(); res.json({ ok: true });
   });
 
-  return { checkUrl, visitBlocked, click, visit, flush, pwOk: (pw, code, h0) => !!h0 && crypto.timingSafeEqual(Buffer.from(pwh(pw, code)), Buffer.from(h0)), merge, sinceDay, C };
+  const ACC = new Map();
+  // v52: DB bharne lage (free 512 MB) to har link ke purane (7 din se purane) stats hatao — account ka jod (astat) bacha rehta hai
+  async function trim() {
+    if (typeof store.dbSizes !== "function") return 0;
+    const s = (await store.dbSizes()).find((x) => x.i === 0); if (!s || s.mb < cfg.ARCHIVE_AT_MB) return 0;
+    const n = await C.delWhere({ day: { $lt: sinceDay(7) } }); if (n && h.notify) h.notify.send("🧹 DB " + Math.round(s.mb) + " MB — " + n + " purane link-stats (7 din se purane) hataye. Account ka roz ka hisaab bacha hai.");
+    return n;
+  }
+  if (!cfg.NO_PURGE) { const tt = setInterval(() => trim().catch(() => {}), 6 * 3600e3); if (tt.unref) tt.unref(); }
+  return { trim, AC, KEEP, strike, checkUrl, visitBlocked, click, visit, flush, pwOk: (pw, code, h0) => !!h0 && crypto.timingSafeEqual(Buffer.from(pwh(pw, code)), Buffer.from(h0)), merge, sinceDay, C };
 }
 module.exports = { mount };
