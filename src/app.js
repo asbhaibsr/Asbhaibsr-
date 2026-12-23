@@ -264,6 +264,8 @@ function createApp(store, cfg) {
 
   const ACC = require("./accounts").mount(app, store, cfg, { S, jsonBody, ipOf, ownerHashOf, money, touch });
   SH = require("./short").mount(app, store, cfg, { S, jsonBody, ipOf, need: ACC.need, isAdmin: ACC.isAdmin, touch });
+  const LB = require("./tgbot").mount(app, store, cfg, { S, jsonBody, acc: ACC, short: SH, touch });   // v50.3: ASB Links bot
+  app.locals.linksBot = LB;
   // v15: har 6 ghante: 21 din se na khule accounts / links saaf (MongoDB chhota rahe)
   if (typeof store.purgeInactive === "function" && !cfg.NO_PURGE) {
     const run = () => store.purgeInactive(Date.now() - cfg.INACTIVE_DAYS * 86400000).then((r) => { if (r && r.posts) console.log("purge: " + r.posts + " purane link hataye"); }).catch((e) => console.error("purge", e));
@@ -290,6 +292,15 @@ function createApp(store, cfg) {
     res.set({ "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=300" }).send(html);
   });
   app.get(["/terms", "/terms/"], (req, res) => res.sendFile(path.join(__dirname, "..", "public", "terms.html"), { maxAge: "1h" }));
+  // v50.3: Monetag push service worker — site ki root par /sw.js (CSP nahi, warna importScripts ruk jata)
+  const SWJS = (() => { const [d, z] = String(cfg.MONETAG_SW || "").split("|").map((x) => (x || "").trim());
+    if (!/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(d || "") || !/^\d{4,12}$/.test(z || "")) return "";
+    return `self.options = {\n    "domain": "${d}",\n    "zoneId": ${z}\n}\nself.lary = ""\nimportScripts('https://${d}/act/files/service-worker.min.js?r=sw')\n`; })();
+  app.get("/sw.js", (req, res) => {
+    if (!SWJS) return res.status(404).end();
+    res.removeHeader("Content-Security-Policy");
+    res.set({ "Content-Type": "application/javascript; charset=utf-8", "Cache-Control": "public, max-age=3600", "Service-Worker-Allowed": "/" }).send(SWJS);
+  });
   app.use("/img", express.static(path.join(__dirname, "..", "public", "img"), { maxAge: "7d" }));     // v50: photos 7 din cache (1000 log ek saath)
   app.use(express.static(path.join(__dirname, "..", "public"), { maxAge: "5m", index: "index.html" }));
   app.get("/:code", SH.pageRoute);                                                                   // v50: short link page

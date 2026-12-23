@@ -157,20 +157,25 @@ function mount(app, store, cfg, h) {
     const a = await need(req, res); if (!a) return;
     res.json({ ok: true, rows: (await store.listWithdrawals(a._id)).map(wdPub), money: await money(a), min: cfg.MIN_WITHDRAW_USD, pay: a.pay || null, methods: METHODS });
   });
-  app.post("/api/me/withdrawals", rlWd, jsonBody, async (req, res) => {
-    const a = await need(req, res); if (!a) return;
+  // v50.3: website aur ASB Links bot dono yahi use karte hain (ek hi rule: min, balance, 2 pending, ek phone ek free withdraw)
+  async function withdrawCore(a, usdIn) {
     const lock = await phoneLock(a);
-    if (lock) return res.status(403).json({ ok: false, error: "phone_lock", lock });
-    if (!a.pay || !METHODS[a.pay.method]) return res.status(400).json({ ok: false, error: "set_payment" });
-    const m = await money(a), usd = r6(Number((req.body || {}).usd || 0));
-    if (!(usd > 0)) return res.status(400).json({ ok: false, error: "bad_amount" });
-    if (usd < cfg.MIN_WITHDRAW_USD) return res.status(400).json({ ok: false, error: "below_min", min: cfg.MIN_WITHDRAW_USD });
-    if (usd > m.available + 1e-9) return res.status(400).json({ ok: false, error: "low_balance", available: m.available });
+    if (lock) return { st: 403, ok: false, error: "phone_lock", lock };
+    if (!a.pay || !METHODS[a.pay.method]) return { st: 400, ok: false, error: "set_payment" };
+    const m = await money(a), usd = r6(Number(usdIn || 0));
+    if (!(usd > 0)) return { st: 400, ok: false, error: "bad_amount" };
+    if (usd < cfg.MIN_WITHDRAW_USD) return { st: 400, ok: false, error: "below_min", min: cfg.MIN_WITHDRAW_USD };
+    if (usd > m.available + 1e-9) return { st: 400, ok: false, error: "low_balance", available: m.available };
     const open = (await store.listWithdrawals(a._id)).filter((w) => w.status === "pending").length;
-    if (open >= 2) return res.status(400).json({ ok: false, error: "too_many_pending" });
+    if (open >= 2) return { st: 400, ok: false, error: "too_many_pending" };
     const w = { _id: newId(9), acct: a._id, email: a.email, usd, method: a.pay.method, payId: a.pay.id, status: "pending", at: Date.now(), doneAt: null, note: "" };
     await store.createWithdrawal(w);
-    res.json({ ok: true, row: wdPub(w), money: await money(a) });
+    return { st: 200, ok: true, row: wdPub(w), money: await money(a) };
+  }
+  app.post("/api/me/withdrawals", rlWd, jsonBody, async (req, res) => {
+    const a = await need(req, res); if (!a) return;
+    const r = await withdrawCore(a, (req.body || {}).usd); const st = r.st; delete r.st;
+    res.status(st).json(r);
   });
 
   // ---------- v49: ₹40 unlock (UTR) ----------
@@ -235,6 +240,6 @@ function mount(app, store, cfg, h) {
     res.json({ ok: await store.updateAccount(String(req.params.id), { banned: (req.body || {}).banned !== false }) });
   });
 
-  return { acctOf, need, isAdmin };
+  return { acctOf, need, isAdmin, money, withdrawCore, tokenFor, pub, METHODS, pwHash };
 }
 module.exports = { mount, pwHash, pwOk };

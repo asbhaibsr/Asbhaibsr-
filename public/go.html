@@ -4,23 +4,37 @@
 <meta charset="utf-8">
 <meta name="monetag" content="0646b13f20cd5e26102827a58b1b4439">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#5b2bff">
 <meta name="robots" content="noindex">
 <title>ASB Links — aapka link taiyaar hai</title>
 <meta property="og:title" content="🔗 ASB Links — link kholne ke liye tap karo">
 <meta property="og:description" content="Ek chhota code likho aur aapka link khul jayega.">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/go.css?v=51">
+<link rel="stylesheet" href="/go.css?v=52">
 </head>
 <body>
+<div class="sky" aria-hidden="true"><i></i><i></i><i></i></div>
 <header class="top">
   <a class="logo" href="/" aria-label="ASB Links home"><i>🔗</i><b>ASB <span>Links</span></b></a>
   <span class="safe">🛡 Safe link</span>
 </header>
 
 <main id="main">
-  <section class="card step" id="s1" aria-live="polite">
-    <p class="kick">Step 1 / 2</p>
+  <!-- sabse upar: hamari site + kaisi kamai -->
+  <section class="about">
+    <div class="ab1"><b>🔗 ASB Links</b><span>Link chhota karo · share karo · <em>har asli visit par kamao</em></span></div>
+    <div class="ab2">
+      <div><b id="r1">$2</b><small>1,000 visits par</small></div>
+      <div><b>💸</b><small>UPI · Paytm · PayPal</small></div>
+      <div><b>🤖</b><small>Telegram bot + API</small></div>
+    </div>
+    <a class="abbtn" href="/#/signup">✨ Aap bhi free me kamao →</a>
+  </section>
+
+  <div class="steps" id="steps" aria-label="Steps"></div>
+
+  <section class="card step" id="s1" aria-live="polite" hidden>
+    <p class="kick" id="k1">Step 1</p>
     <h1 id="ttl">Aapka link taiyaar ho raha hai</h1>
     <p class="mu">Link kholne ke liye neeche dikh raha <b>code</b> likho. Ye sirf ye dekhne ke liye hai ki aap insaan ho, robot nahi.</p>
     <div class="cap"><img id="capimg" alt="Captcha code" width="190" height="62"><button type="button" class="ghost" id="newcap" aria-label="Naya code">↻</button></div>
@@ -31,27 +45,36 @@
   </section>
 
   <section class="card step" id="s2" hidden aria-live="polite">
-    <p class="kick">Step 2 / 2</p>
-    <h2>Bas thoda sa ruko…</h2>
-    <div class="ring"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" class="bg"/><circle cx="60" cy="60" r="52" class="fg" id="arc"/></svg><b id="sec">10</b></div>
-    <p class="mu" id="s2t">Aapka link surakshit tareeke se taiyaar ho raha hai.</p>
+    <p class="kick" id="k2">Step 2</p>
+    <h2 id="s2h">Bas thoda sa ruko…</h2>
+    <div class="ring"><svg viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="gr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c3aed"/><stop offset="1" stop-color="#ec4899"/></linearGradient></defs><circle cx="60" cy="60" r="52" class="bg"/><circle cx="60" cy="60" r="52" class="fg" id="arc"/></svg><b id="sec">10</b></div>
+    <p class="mu" id="s2t">Tab tak neeche ASB ka ek mazedaar feature dekho 👇</p>
     <p class="err" id="e2" role="alert"></p>
     <button type="button" class="btn" id="go2" disabled>⏳ Ruko…</button>
   </section>
 
+  <!-- har page par ASB bot / Mini App ka ek feature -->
+  <section class="card tour" id="tour" hidden>
+    <div class="tim" id="tim"></div>
+    <p class="kick" id="tk">ASB Rewards bot</p>
+    <h2 id="tt"></h2>
+    <ul id="tl"></ul>
+    <div class="tcta"><a class="btn tg" id="tb" target="_blank" rel="noopener">🤖 Bot kholo</a><a class="btn ghost" id="tb2" target="_blank" rel="noopener">📱 Website</a></div>
+    <small class="mu tsm">Button naye tab me khulta hai — link kholne ke liye zaroori nahi.</small>
+  </section>
+
   <div id="spon"></div>
 
-  <section class="card up">
-    <p class="kick">ASB Links + ASB Upload</p>
+  <section class="card up" id="up">
+    <p class="kick">ASB Links</p>
     <h2>Aap bhi link banao, <em>har visit par kamao</em></h2>
-    <p class="mu">Koi bhi link chhota karo — YouTube, Telegram, app, file. Log jitni baar kholenge, utni kamai. UPI, Paytm, PayPal par payout.</p>
     <div class="st3">
       <div><img src="/img/up2_upload.webp?v=1" alt="" loading="lazy" width="96" height="96"><b>1. Link daalo</b><small>Koi bhi https link</small></div>
       <div><img src="/img/up2_share.webp?v=1" alt="" loading="lazy" width="96" height="96"><b>2. Share karo</b><small>WhatsApp, Telegram, Insta</small></div>
       <div><img src="/img/up2_earn.webp?v=1" alt="" loading="lazy" width="96" height="96"><b>3. Visit = kamai</b><small>Har asli visit par pts</small></div>
     </div>
     <ul class="feat">
-      <li><img src="/img/up_link.webp" alt="" loading="lazy" width="28" height="28"> Website se ya <b>API</b> se link banao (movies bot ke liye bhi)</li>
+      <li><img src="/img/up_link.webp" alt="" loading="lazy" width="28" height="28"> Website, <b>Telegram bot</b> ya <b>API</b> se link banao (movies bot ke liye bhi)</li>
       <li><img src="/img/up_chart.webp" alt="" loading="lazy" width="28" height="28"> Roz ke clicks, visits aur kamai ka hisaab</li>
       <li><img src="/img/up_wallet.webp" alt="" loading="lazy" width="28" height="28"> Withdraw UPI / Paytm / PayPal / Bank</li>
       <li><img src="/img/up_lock.webp" alt="" loading="lazy" width="28" height="28"> Sirf asli log ginte hain — naqli clicks nahi</li>
@@ -78,6 +101,6 @@
   </div>
 </div>
 <script type="application/json" id="cfg">__CFG__</script>
-<script src="/go.js?v=51" defer></script>
+<script src="/go.js?v=52" defer></script>
 </body>
 </html>

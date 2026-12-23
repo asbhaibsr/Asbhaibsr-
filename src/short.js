@@ -169,10 +169,15 @@ function mount(app, store, cfg, h) {
   setTimeout(loadAds, 1500).unref();
 
   /* ---------- visitor page: ek hi HTML (saare links ke liye), memory me gzip ---------- */
+  const PAGES = cfg.SHORT_PAGES || 1, PW = cfg.SHORT_PAGE_WAIT || 6, TW = PAGES > 1 ? (PAGES - 1) * PW : WAIT;   // TW = kul intezaar (server bhi check karta hai)
+  const MT = (() => { const [src, zone] = String(cfg.MONETAG_MULTITAG || "").split("|").map((x) => (x || "").trim()); return okSrc(src) && /^\d{4,12}$/.test(zone || "") ? { src, zone } : null; })();
+  let LBU = cfg.LINKS_BOT_USERNAME || "";
   const TPL = fs.readFileSync(path.join(__dirname, "..", "public", "go.html"), "utf8");
   let PAGE = { html: "", gz: null, etag: "" };
   function rebuild() {
-    const c = JSON.stringify({ wait: WAIT, ads: cfg.SHORT_ADS ? ADS : { tags: [], link: "" }, reasons: REASONS }).replace(/</g, "\\u003c");
+    // v50.3: kai page (har page par wait + ek ASB feature) · Monetag multitag (Asad ka zone) — wo ho to Main App ke tag nahi (double ads se page bhaari)
+    const ad = cfg.SHORT_ADS ? (MT ? { tags: [MT], link: ADS.link } : ADS) : { tags: [], link: "" };
+    const c = JSON.stringify({ wait: WAIT, pages: PAGES, pw: PW, ads: ad, rate: cfg.SHORT_PER_1000_USD, reasons: REASONS, main: cfg.MAIN_APP_URL || "", bot: cfg.MAIN_BOT_USERNAME, lb: LBU }).replace(/</g, "\\u003c");
     const html = TPL.replace("__CFG__", c);
     if (html === PAGE.html) return;
     PAGE = { html, gz: zlib.gzipSync(html, { level: 9 }), etag: '"' + crypto.createHash("sha1").update(html).digest("hex").slice(0, 16) + '"' };
@@ -215,7 +220,7 @@ function mount(app, store, cfg, h) {
       try {
         // v50.1: chhota document (1 lakh link ≈ 30 MB) — khaali / false wale field likhte hi nahi
         const doc = { _id: code, kind: "short", acct, link: url, lh, createdAt: now, views: 0, clicks: 0 };
-        if (title) doc.title = title; if (!b.api) doc.creatorIpHash = ipHash(req); if (b.list && title) doc.list = true; if (b.api) doc.via = "api";
+        if (title) doc.title = title; if (!b.api) doc.creatorIpHash = ipHash(req); if (b.list && title) doc.list = true; if (b.via || b.api) doc.via = b.via || "api";
         await store.createPost(doc);
         dc.n++; dropLink(code); return { code };
       } catch (e) { if (e && e.code === 11000) { if (alias) return { error: "alias_taken" }; continue; } throw e; }
@@ -241,7 +246,16 @@ function mount(app, store, cfg, h) {
   app.get("/api/me/apikey", async (req, res) => {
     const a = await need(req, res); if (!a) return;
     let k = a.apiKey; if (!k) { k = newKey(); await store.updateAccount(a._id, { apiKey: k }); }
-    res.json({ ok: true, key: k, base: baseOf(req), wait: WAIT, short1000Usd: cfg.SHORT_PER_1000_USD, daily: cfg.SHORT_API_DAILY });
+    const dc = await dayCount(a._id), c = a.apiCfg || {};
+    res.json({ ok: true, key: k, base: baseOf(req), wait: TW, short1000Usd: cfg.SHORT_PER_1000_USD, daily: cfg.SHORT_API_DAILY, today: dc.n,
+      cfg: { on: c.on !== false, list: !!c.list }, botTg: !!a.tg });
+  });
+  // v50.3: API settings page — API on/off, naye API link "Sabke links" list me jaayein ya nahi
+  app.post("/api/me/apicfg", rlMk, jsonBody, async (req, res) => {
+    const a = await need(req, res); if (!a) return;
+    const b = req.body || {}, c = { on: b.on !== false, list: b.list === true };
+    await store.updateAccount(a._id, { apiCfg: c }); if (a.apiKey) KC.delete(a.apiKey);
+    res.json({ ok: true, cfg: c });
   });
   app.post("/api/me/apikey/new", rlMk, async (req, res) => {
     const a = await need(req, res); if (!a) return;
@@ -265,8 +279,11 @@ function mount(app, store, cfg, h) {
       const a = await apiAcct(String(req.query.api || ""));
       if (!a) return fail(401, "Invalid API key");
       if (a.banned) return fail(403, "Account banned");
+      const ac = a.apiCfg || {};
+      if (ac.on === false) return fail(403, "API is turned off in settings");
       touch(a._id, "");
-      const r = await createLink(a._id, { url: req.query.url, alias: req.query.alias, title: req.query.title, list: String(req.query.list || "") === "1", api: true }, req);
+      const lq = String(req.query.list == null ? "" : req.query.list);
+      const r = await createLink(a._id, { url: req.query.url, alias: req.query.alias, title: req.query.title, list: lq ? lq === "1" : !!ac.list, api: true }, req);
       if (r.error) return fail(r.error === "storage_full" ? 503 : 400, { bad_url: "Invalid URL", bad_alias: "Invalid alias", alias_taken: "Alias already taken", daily_limit: "Daily limit reached", storage_full: "Server busy, try later" }[r.error] || "Error");
       const short = baseOf(req) + "/" + r.code;
       if (text) return res.type("text/plain").send(short);
@@ -287,7 +304,7 @@ function mount(app, store, cfg, h) {
       if (!L) return res.status(404).json({ ok: false, error: "not_found" });
       if (L.hidden) return res.status(410).json({ ok: false, error: "blocked" });
       if (!req.query.again) hit(L).clicks++;
-      res.json({ ok: true, title: L.title, wait: WAIT, ...capPack(code, ipHash(req)) });
+      res.json({ ok: true, title: L.title, wait: TW, ...capPack(code, ipHash(req)) });
     } catch (e) { console.error("go start", e); res.status(500).json({ ok: false, error: "server" }); }
   });
   app.post("/api/go/:code/solve", rlSolve, jsonBody, async (req, res) => {
@@ -304,13 +321,13 @@ function mount(app, store, cfg, h) {
     const z = String(e.tz || "").slice(0, 40).replace(/[^A-Za-z_/+-]/g, "");
     const w = { t: "w", k: code, i: tk.i, n: newId(6), s: now, exp: now + 30 * 60e3 };
     if (bot) w.b = 1; if (fast) w.f = 1; if (dev) w.d = dev; if (z) w.z = z;
-    res.json({ ok: true, wait: WAIT, token: S.sign(w) });
+    res.json({ ok: true, wait: TW, pages: PAGES, pw: PW, token: S.sign(w) });
   });
   app.post("/api/go/:code/get", rlSolve, jsonBody, async (req, res) => {
     try {
       const code = String(req.params.code), tk = S.verify(String((req.body || {}).token || ""));
       if (!tk || tk.t !== "w" || tk.k !== code) return res.status(401).json({ ok: false, error: "expired" });
-      const now = Date.now(), left = tk.s + WAIT * 1000 - 400 - now;
+      const now = Date.now(), left = tk.s + TW * 1000 - 400 - now;
       if (left > 0) return res.json({ ok: false, error: "too_early", wait: Math.ceil(left / 1000) });
       const L = await getLink(code);
       if (!L) return res.status(404).json({ ok: false, error: "not_found" });
@@ -349,7 +366,7 @@ function mount(app, store, cfg, h) {
       const rows = await store.feedLinks(first ? Date.now() + 1000 : Math.min(bq, Date.now() + 1000), 20);
       const names = await store.accountNames([...new Set(rows.map((p) => p.acct).filter(Boolean))]);
       const base = baseOf(req);
-      const v = { ok: true, next: rows.length === 20 ? rows[rows.length - 1].createdAt : null, note: "Ye links doosre users ke banaye hue hain", short1000Usd: cfg.SHORT_PER_1000_USD, wait: WAIT,
+      const v = { ok: true, next: rows.length === 20 ? rows[rows.length - 1].createdAt : null, note: "Ye links doosre users ke banaye hue hain", short1000Usd: cfg.SHORT_PER_1000_USD, wait: TW,
         links: rows.map((p) => ({ code: p._id, title: String(p.title || "").slice(0, 80), name: String((p.acct && names[p.acct]) || "User").slice(0, 30),
           clicks: p.clicks || 0, at: p.createdAt, url: base + "/" + p._id })) };
       if (first) FEED = { at: Date.now(), v };
@@ -395,7 +412,8 @@ function mount(app, store, cfg, h) {
     if (!CODE_RE.test(code) || RESERVED.has(code.toLowerCase())) return next();
     sendPage(req, res);
   }
-  return { pageRoute, baseOf, flush, CODE_RE };
+  const setBotUser = (u) => { if (u && u !== LBU) { LBU = u; rebuild(); } };
+  return { pageRoute, baseOf, setBotUser, flush, CODE_RE, createLink, okUrl: (u) => okUrl(u, selfHosts, cfg.SHORT_BLOCK_DOMAINS), dropLink };
 }
 
 module.exports = { mount, captchaSvg, okUrl, CODE_RE };

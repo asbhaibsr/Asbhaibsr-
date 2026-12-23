@@ -81,6 +81,7 @@ class MemoryStore {
   }
   async setReports(id, n) { const p = this.posts.get(id); if (p) p.reports = n; }
   async getAccountByApiKey(k) { for (const a of this.accounts.values()) if (a.apiKey === k) return { ...a }; return null; }
+  async getAccountByTg(id) { for (const a of this.accounts.values()) if (a.tg === id) return { ...a }; return null; }
   async adminReported() { return [...this.posts.values()].filter((p) => (p.reports || 0) > 0).sort((a, b) => (b.reports || 0) - (a.reports || 0)).slice(0, 200).map((p) => { const c = { ...p }; delete c.image; return c; }); }
   async purgeIdleShort(cutoff) { let n = 0; for (const p of [...this.posts.values()]) if (p.kind === "short" && (p.lastHit || p.createdAt || 0) < cutoff) { this.posts.delete(p._id); n++; } return n; }
   // v50.1: archive (Telegram) — memory store me sirf test ke liye
@@ -104,8 +105,8 @@ class MemoryStore {
     for (const a of this.accounts.values()) if ((a.lastSeen || a.createdAt || 0) < cutoff) dead.add(a._id);
     for (const p of [...this.posts.values()]) {
       const old = p.acct ? dead.has(p.acct) : ((p.ownerSeen || p.createdAt || 0) < cutoff);
-      if (!old) continue;
-      if (p.acct && p.kind !== "short") { const a = this.accounts.get(p.acct); if (a) a.archViews = (a.archViews || 0) + (p.views || 0); }
+      if (!old || p.kind === "short") continue;          // v50.3: short link apne hisaab se (SHORT_IDLE_DAYS, aakhri visit se) hat-te hain
+      if (p.acct) { const a = this.accounts.get(p.acct); if (a) a.archViews = (a.archViews || 0) + (p.views || 0); }
       this.posts.delete(p._id); n++;
       for (const k of [...this.sessions.keys()]) if (k.startsWith(p._id + ":")) this.sessions.delete(k);
       this.reports.delete(p._id);
@@ -186,6 +187,7 @@ class MongoStore {
       await c.createIndex({ reports: -1 }, { partialFilterExpression: { reports: { $gt: 0 } } });
     }
     await this.accounts.createIndex({ apiKey: 1 }, { unique: true, partialFilterExpression: { apiKey: { $type: "string" } } });
+    await this.accounts.createIndex({ tg: 1 }, { unique: true, partialFilterExpression: { tg: { $type: "number" } } });   // v50.3: ASB Links bot
     this.uviews = db.collection("user_views");
     await this.uviews.createIndex({ uid: 1, at: -1 });
     await this.uviews.createIndex({ viewId: 1 });
@@ -269,6 +271,7 @@ class MongoStore {
       .sort({ createdAt: -1 }).limit(limit).toArray())).sort((a, b) => b.createdAt - a.createdAt).slice(0, limit);
   }
   async getAccountByApiKey(k) { return this.accounts.findOne({ apiKey: k }); }
+  async getAccountByTg(id) { return this.accounts.findOne({ tg: id }); }
   async setReports(id, n) { for (const c of this.PS) { const r = await c.updateOne({ _id: id }, { $set: { reports: n } }); if (r.matchedCount) return; } }
   async adminReported() { return (await this._all((c) => c.find({ reports: { $gt: 0 } }, { projection: { image: 0 } }).sort({ reports: -1 }).limit(200).toArray())).sort((a, b) => b.reports - a.reports).slice(0, 200); }
   async purgeIdleShort(cutoff, limit = 5000) {      // jo link SHORT_IDLE_DAYS tak kisi ne nahi khola (kamai account.sv me bachi)
@@ -310,16 +313,16 @@ class MongoStore {
   }
   async purgeInactive(cutoff, limit = 300) {
     let n = 0;
-    const withPosts = await this.posts.distinct("acct", { acct: { $nin: [null, ""] } });
+    const withPosts = await this.posts.distinct("acct", { acct: { $nin: [null, ""] }, kind: { $ne: "short" } });
     const old = { $or: [{ lastSeen: { $lt: cutoff } }, { lastSeen: { $exists: false }, createdAt: { $lt: cutoff } }] };
     const accts = withPosts.length ? await this.accounts.find({ _id: { $in: withPosts }, ...old }, { projection: { _id: 1 } }).limit(limit).toArray() : [];
     for (const a of accts) {
       for (const c of this.PS) {
-        const ps = await c.find({ acct: a._id }, { projection: { _id: 1, views: 1, kind: 1 } }).limit(20000).toArray();
+        const ps = await c.find({ acct: a._id, kind: { $ne: "short" } }, { projection: { _id: 1, views: 1, kind: 1 } }).limit(20000).toArray();
         if (!ps.length) continue;
         const ids = ps.map((p) => p._id), v = ps.reduce((x, p) => x + (p.kind === "short" ? 0 : p.views || 0), 0);
         if (v) await this.accounts.updateOne({ _id: a._id }, { $inc: { archViews: v } });
-        await c.deleteMany({ _id: { $in: ids }, acct: a._id }); await this._wipe(ids); n += ids.length;
+        await c.deleteMany({ _id: { $in: ids }, acct: a._id, kind: { $ne: "short" } }); await this._wipe(ids); n += ids.length;
       }
     }
     const anon = await this.posts.find({ acct: { $in: [null, ""] }, $or: [{ ownerSeen: { $lt: cutoff } }, { ownerSeen: { $exists: false }, createdAt: { $lt: cutoff } }] },

@@ -68,6 +68,15 @@ function load(over = {}) {
     PROXYCHECK_KEY: String(e.PROXYCHECK_KEY || "").trim(),  // optional: proxycheck.io ki free key (1000 jaanch / din) — VPN / proxy / server IP pakadne ke liye
     // v50.1: DB bharne se pehle Telegram me archive + doosra free MongoDB
     MONGODB_URI_2: String(e.MONGODB_URI_2 || "").trim(),    // doosra free Atlas cluster (alag project me) — naye short links wahan
+    // v50.3: alag Telegram bot "ASB Links: Short & Earn" — isi service ke andar (token na ho to band)
+    LINKS_BOT_TOKEN: String(e.LINKS_BOT_TOKEN || "").trim(),
+    LINKS_BOT_USERNAME: String(e.LINKS_BOT_USERNAME || "").trim().replace(/^@/, ""),
+    MAIN_BOT_USERNAME: String(e.MAIN_BOT_USERNAME || "ASBFreeCodesBot").trim().replace(/^@/, ""),   // visitor page par "ASB bot kholo" button
+    LINKS_BOT_POLL: String(e.LINKS_BOT_POLL || "") === "1",
+    SHORT_PAGES: Math.max(1, Math.min(6, num(e.SHORT_PAGES, 3))),          // visitor ko itne page (har page par wait + ek ASB feature)
+    SHORT_PAGE_WAIT: Math.max(3, num(e.SHORT_PAGE_WAIT, 6)),               // captcha ke baad wale har page par itne second
+    MONETAG_MULTITAG: String(e.MONETAG_MULTITAG != null ? e.MONETAG_MULTITAG : "https://quge5.com/88/tag.min.js|326926").trim(),
+    MONETAG_SW: String(e.MONETAG_SW != null ? e.MONETAG_SW : "5gvci.com|12554491").trim(),
     TG_BOT_TOKEN: String(e.TG_BOT_TOKEN || e.BOT_TOKEN || "").trim(),
     TG_LOG_CHANNEL: String(e.TG_LOG_CHANNEL || e.LOG_CHANNEL_ID || "").trim(),
     ARCHIVE_AT_MB: num(e.ARCHIVE_AT_MB, 400),               // free Atlas 512 MB — 400 se upar purane links Telegram me

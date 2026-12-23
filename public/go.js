@@ -1,10 +1,15 @@
-/* v50 · ASB Links visitor page — captcha code -> thoda intezaar -> asli link. Chhota, bina library. */
+/* v50.3 · ASB Links visitor page — page 1: captcha code · page 2..N: thoda intezaar + har page par ASB ka ek feature · aakhri page: asli link. Chhota, bina library. */
 (function () {
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   var CFG = {}; try { CFG = JSON.parse($("cfg").textContent || "{}"); } catch (e) {}
   var code = (location.pathname.replace(/^\/+/, "").split("/")[0] || "").replace(/[^A-Za-z0-9_-]/g, "");
   var TOKEN = "", WAIT = +CFG.wait || 10, busy = false;
+  var PAGES = Math.max(1, +CFG.pages || 1), PW = +CFG.pw || 6, P = 1, KEY = "asbgo:" + code;
+  try { P = Math.min(PAGES, Math.max(1, parseInt(new URLSearchParams(location.search).get("p"), 10) || 1)); } catch (e) {}
+  function save(o) { try { sessionStorage.setItem(KEY, JSON.stringify(o)); } catch (e) {} }
+  function load() { try { var o = JSON.parse(sessionStorage.getItem(KEY) || "null"); return o && o.t && o.exp > Date.now() ? o : null; } catch (e) { return null; } }
+  function pageUrl(p) { return "/" + encodeURIComponent(code) + (p > 1 ? "?p=" + p : ""); }
   /* v50.1: is phone / browser ki pehchan (naqli click rokne ke liye) + browser ki chhoti jaanch */
   function vdev() {
     var v = "", re = /^[a-f0-9]{24}$/;
@@ -55,34 +60,77 @@
     busy = true; $("go1").disabled = true; $("e1").textContent = "";
     call("POST", "/api/go/" + encodeURIComponent(code) + "/solve", { token: TOKEN, answer: a, env: env() }).then(function (r) {
       busy = false; $("go1").disabled = false;
-      if (r && r.ok) { TOKEN = r.token; step2(r.wait || WAIT); return; }
+      if (r && r.ok) {
+        TOKEN = r.token; PAGES = r.pages || PAGES; PW = r.pw || PW;
+        if (PAGES > 1) { save({ t: TOKEN, exp: Date.now() + 25 * 60e3 }); $("go1").disabled = true; $("go1").textContent = "✅ Sahi! Agla step khul raha hai…"; location.href = pageUrl(2); return; }
+        step2(r.wait || WAIT); return;
+      }
       if (r && r.captcha) setCap(r.captcha, r.token);
       $("e1").textContent = r && r.error === "wrong_code" ? "❌ Code galat hai — naya code likho" : r && r.error === "expired" ? "⏳ Code purana ho gaya — naya code likho" : r && r.error === "too_many_requests" ? "⏳ Bahut zyada try — thoda ruko" : "📶 Dikkat hui — dobara try karo";
     });
   }
   function step2(w) {
-    $("s1").hidden = true; $("s2").hidden = false; try { $("s2").scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) {}
+    if (P === 1) $("k2").textContent = "Step 2 / 2";
+    $("s1").hidden = true; $("s2").hidden = false; $("s2").classList.add("pop"); try { $("s2").scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) {}
     var end = Date.now() + w * 1000, arc = $("arc"), L = 2 * Math.PI * 52; arc.style.strokeDasharray = L;
     (function tick() {
       var left = Math.max(0, end - Date.now()); $("sec").textContent = Math.ceil(left / 1000);
       arc.style.strokeDashoffset = String(L * (left / (w * 1000)));
       if (left > 0) { setTimeout(tick, 250); return; }
-      $("sec").textContent = "✓"; $("go2").disabled = false; $("go2").textContent = "🔗 Link kholo"; $("s2t").textContent = "Link taiyaar hai — neeche button dabao.";
+      $("sec").textContent = "✓"; $("go2").disabled = false; $("go2").classList.add("go");
+      if (P < PAGES) { $("go2").textContent = "➡ Aage badho · Step " + (P + 1) + " / " + PAGES; $("s2t").textContent = "Bas " + (PAGES - P) + " step aur — phir aapka link khulega."; }
+      else { $("go2").textContent = "🔗 Link kholo"; $("s2t").textContent = "Link taiyaar hai — neeche button dabao."; }
     })();
+  }
+  function next() {
+    if (P < PAGES) { $("go2").disabled = true; $("go2").textContent = "⏳ Agla step…"; location.href = pageUrl(P + 1); return; }
+    getLink();
   }
   function getLink() {
     if (busy) return; busy = true; $("go2").disabled = true; $("e2").textContent = "";
     call("POST", "/api/go/" + encodeURIComponent(code) + "/get", { token: TOKEN }).then(function (r) {
       busy = false;
-      if (r && r.ok && /^https?:\/\//i.test(r.url)) { $("go2").textContent = "↗ Khul raha hai…"; location.href = r.url; return; }
+      if (r && r.ok && /^https?:\/\//i.test(r.url)) { $("go2").textContent = "↗ Khul raha hai…"; try { sessionStorage.removeItem(KEY); } catch (e) {} location.href = r.url; return; }
       $("go2").disabled = false;
       if (r && r.error === "too_early") { step2(r.wait || 2); return; }
-      if (r && r.error === "expired") { $("e2").textContent = "⏳ Bahut der ho gayi — page dobara kholo"; return; }
+      if (r && r.error === "expired") { $("e2").textContent = "⏳ Bahut der ho gayi — shuru se kholo"; try { sessionStorage.removeItem(KEY); } catch (e) {} setTimeout(function () { location.href = pageUrl(1); }, 1500); return; }
       $("e2").textContent = r && r._st === 410 ? "🚫 Ye link band hai" : "📶 Dikkat hui — dobara dabao";
     });
   }
 
-  /* ---------- ads (Main App ki /ads setting se) ---------- */
+  /* ---------- steps ki patti ---------- */
+  function steps() {
+    var n = PAGES > 1 ? PAGES : 2, cur = PAGES > 1 ? P : 1, box = $("steps");
+    for (var i = 1; i <= n; i++) { var sp = document.createElement("span"); sp.className = i < cur ? "on" : i === cur ? "now" : ""; box.appendChild(sp); }
+  }
+  /* ---------- har page par ASB bot / Mini App ka ek feature (link ke hisaab se alag-alag) ---------- */
+  var M = String(CFG.main || "").replace(/\/+$/, ""), BOT = String(CFG.bot || "ASBFreeCodesBot").replace(/[^A-Za-z0-9_]/g, ""), LB = String(CFG.lb || "").replace(/[^A-Za-z0-9_]/g, "");
+  var FEATS = [
+    { e: "🎁", k: "ASB Rewards bot", t: "Free redeem codes — roz naye", img: "drops_banner", li: ["Bot me roz naye game redeem code drop hote hain", "Pehle aao, pehle pao — bot ki notification on rakho", "Bilkul free — bas bot kholo aur Start dabao"], s: "drop" },
+    { e: "🎮", k: "ASB Games", t: "13 mazedaar games, jeeto points", img: "games_banner", li: ["Teer, Car Jam, Bhool Bhulaiya, Rang Milao aur bahut kuch", "Har jeet par points — phone par hi, bina download", "Weekly contest me apna naam top par lao"], s: "app" },
+    { e: "💎", k: "Mini App", t: "Aaj ka Khazana", img: "earn_banner", li: ["3 ads + 5 posts + 5 levels = +15 pts + 1 spin", "Har 7ve din +2 spin extra", "Roz kholo, khazana kabhi mat chhodo"], s: "app" },
+    { e: "📅", k: "Mini App", t: "Daily check-in calendar", img: "card_streak", li: ["7 din ka coin calendar — roz coin pakko", "Jitna lamba streak, utne zyada coin", "7ve din sabse bada inaam"], s: "app" },
+    { e: "👥", k: "Refer & earn", t: "Dost laao, saath kamao", img: "card_refer", li: ["Apna refer link dosto ko bhejo", "Dost judte hi dono ko khabar milti hai", "Mini App me dosto ki kamai aur aapka commission dekho"], s: "app" },
+    { e: "🔗", k: "Mini App", t: "Create link, earn money", img: "creator_banner", li: ["Mini App me hi short link banao", "Har asli visit par kamai, roz ka hisaab", "\u201cSabke links\u201d list me naye links dekho"], s: "app" },
+    { e: "🏆", k: "Contest", t: "Giveaway aur weekly contest", img: "contest_banner", li: ["Bot me giveaway aur contest chalte rehte hain", "Games khelo, points jodo, list me upar aao", "Naye contest ki khabar seedha Telegram par"], s: "app" }
+  ];
+  if (LB) FEATS.push({ e: "🤖", k: "Naya bot", t: "ASB Links: Short & Earn bot", img: "", li: ["Telegram me link bhejo — short link turant", "Channel ka post forward karo — uske saare link short", "Stats, balance aur withdraw bot me hi"], s: "", bot: LB });
+  function tour() {
+    var hsh = 0; for (var i = 0; i < code.length; i++) hsh = (hsh * 31 + code.charCodeAt(i)) >>> 0;
+    var f = FEATS[(hsh + P - 1) % FEATS.length], tim = $("tim"), ul = $("tl");
+    tim.textContent = "";
+    if (f.img && /^https:\/\//.test(M)) { var im = new Image(); im.alt = ""; im.loading = "lazy"; im.onerror = function () { im.remove(); tim.insertBefore(document.createTextNode(f.e), tim.firstChild); }; im.src = M + "/brand/" + f.img + ".webp"; tim.appendChild(im); }
+    else tim.appendChild(document.createTextNode(f.e));
+    var em = document.createElement("span"); em.className = "em"; em.textContent = f.e; tim.appendChild(em);
+    $("tk").textContent = f.k + " · " + P + " / " + PAGES; $("tt").textContent = f.t;
+    f.li.forEach(function (x) { var li = document.createElement("li"); li.textContent = x; ul.appendChild(li); });
+    var b = f.bot || BOT; $("tb").href = "https://t.me/" + b + (f.s ? "?start=" + f.s : ""); $("tb").textContent = f.bot ? "🤖 Links bot kholo" : "🤖 ASB bot kholo";
+    if (/^https:\/\//.test(M) && !f.bot) $("tb2").href = M; else $("tb2").remove();
+    $("tour").hidden = false; $("tour").classList.add("pop");
+    if (P === PAGES && PAGES > 1) $("up").hidden = false; else if (PAGES > 1) $("up").hidden = true;
+  }
+
+  /* ---------- ads (Monetag multitag, ya Main App ki /ads setting) ---------- */
   function ads() {
     var A = CFG.ads || {};
     (A.tags || []).forEach(function (t) {
@@ -119,7 +167,15 @@
   $("ans").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); solve(); } });
   $("ans").addEventListener("input", function () { var v = $("ans").value.toUpperCase().replace(/[^A-Z0-9]/g, ""); if (v !== $("ans").value) $("ans").value = v; });
   $("newcap").addEventListener("click", function () { start(true); });
-  $("go2").addEventListener("click", getLink);
-  start();
+  $("go2").addEventListener("click", next);
+  steps(); tour(); $("r1").textContent = "$" + (CFG.rate || 2);
+  if (P === 1) { $("s1").hidden = false; $("k1").textContent = "Step 1 / " + PAGES + " · Captcha"; start(); }
+  else {
+    var st = load();
+    if (!st) { location.replace(pageUrl(1)); return; }
+    TOKEN = st.t; $("ttl").textContent = ""; $("k2").textContent = "Step " + P + " / " + PAGES;
+    $("s2h").textContent = P < PAGES ? "Bas thoda sa ruko… ⏳" : "Aakhri step! 🎉";
+    step2(PW);
+  }
   if (document.readyState === "complete") ads(); else window.addEventListener("load", ads);
 })();

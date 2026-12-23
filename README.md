@@ -158,3 +158,21 @@ npm test
 | `REF_PCT` | `5` | referral: dost ki kamai ka itna % (alag se) |
 | `SUPPORT_URL` | bot link | Support page ka Telegram link |
 | `ADMIN_KEY` | — | **zaroori** — payouts page ke liye lamba random text |
+
+## v50.3 — ASB Links Telegram bot, naya look, kai page wala flow, Monetag multitag
+
+**ASB Links: Short & Earn bot (isi service ke andar, alag Koyeb service nahi)**
+1. BotFather me naya bot banao (naam `ASB Links: Short & Earn`, username jaise `ASBLinksBot`), token copy karo.
+2. Upload site ki Koyeb service me env daalo: `LINKS_BOT_TOKEN = <token>`. `PUBLIC_URL` (https) pehle se set hona chahiye — bot webhook se chalta hai, Koyeb so jaye to bhi Telegram use jaga deta hai.
+3. Redeploy. Logs me `[linksbot] @username webhook` dikhega. Commands (start, short, stats, balance, withdraw, api, refer, login, settings, help) bot khud set karta hai.
+- Optional: `LINKS_BOT_POLL=1` (webhook ki jagah polling — sirf jab PUBLIC_URL na ho).
+- Bot me: link bhejo → short link · ek message me kai link → sab short (max 50) · channel post forward → saare link short wala text · `/short link | title` · `/stats` · `/balance` · `/setpay upi id@upi` · `/withdraw 5` (website wale hi rules) · `/api` · `/refer` (bot + website link) · `/login` (website dashboard bina password, 10 min) · `/connect API_KEY` (purana website account jodo) · `/settings` (title wale links Mini App list me).
+- Wahi DB, wahi balance, wahi withdraw. Bot ke links `via: "bot"`.
+
+**Visitor flow (captcha / ads pages)**: page 1 captcha, phir `SHORT_PAGES` (default 3) tak page, har page par `SHORT_PAGE_WAIT` (default 6) sec + ASB bot / Mini App ka ek feature. Server kul intezaar (`(SHORT_PAGES-1) × SHORT_PAGE_WAIT`) khud check karta hai. `SHORT_PAGES=1` = purana 1 page flow (`SHORT_WAIT_SECONDS`).
+- Monetag multitag: `MONETAG_MULTITAG` (default `https://quge5.com/88/tag.min.js|326926`) — ye ho to Main App ke ad tag in pages par nahi lagte (direct-link card rehta hai). Khali karo = Main App ke tag.
+- Push service worker `/sw.js`: `MONETAG_SW` (default `5gvci.com|12554491`). Khali = /sw.js 404.
+- `MAIN_BOT_USERNAME` (default ASBFreeCodesBot) — feature pages ka "ASB bot kholo" button.
+
+**Website**: naya hero (chalti roshni), kamai calculator, "3 tareeke" (website / bot / API). API Settings page alag: key chhupi/dikhao, API on/off, naye API link list me default, aaj ka istemal, test tool, Movies bot / Python / JS / PHP examples, bot `/connect`.
+- Short links ab 21-din wale account purge se nahi hat-te — sirf `SHORT_IDLE_DAYS` (60) tak koi visit na ho tab.

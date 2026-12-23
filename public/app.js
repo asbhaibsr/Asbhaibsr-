@@ -72,6 +72,14 @@
   /* ---------- router ---------- */
   function route() {
     var hs = (location.hash || "").replace(/^#\/?/, "");
+    /* v50.3: Telegram bot ke /login button se — bina password */
+    if (hs.indexOf("tg/") === 0) {
+      var tt = hs.slice(3); app.textContent = ""; app.appendChild(h("p", { class: "empty" }, "⏳ Telegram se login ho raha hai…"));
+      return api("POST", "/api/auth/tglink", { t: tt }).then(function (r) {
+        if (r && r.ok && r.token) { setTok(r.token); ME = null; toast("✅ Telegram se login ho gaya"); history.replaceState(null, "", location.pathname + "#/dash"); route(); }
+        else { history.replaceState(null, "", location.pathname + "#/login"); route(); toast("⏳ Login link purana ho gaya — bot me /login dobara bhejo"); }
+      });
+    }
     if (!tok()) { if (hs === "login" || hs === "signup") return authPage(hs); return landing(); }
     if (!ME) { app.textContent = ""; app.appendChild(h("p", { class: "empty" }, "⏳ Loading…")); return api("GET", "/api/me").then(function (r) { if (r && r.ok) { ME = r.me; CFG = r.cfg; if (CFG && CFG.ptsPerUsd) PPU = CFG.ptsPerUsd; ME.money = r.money; route(); } else if (!tok()) route(); else { app.textContent = ""; app.appendChild(h("p", { class: "empty" }, "📶 " + em(r) + " — ", h("button", { class: "btn sm", on: { click: route } }, "Dobara"))); } }); }
     if (hs === "upload") hs = "create";       /* v50: purana Upload = ab Create Link */
@@ -87,6 +95,7 @@
     dr.addEventListener("click", function (e) { if (e.target === dr) dr.classList.remove("on"); });
     add(pane, [h("div", { class: "logo" }, h("i", null, "▶"), h("b", null, "ASB Links")), h("p", { class: "mu sm" }, "Link banao. Share karo. Kamao."),
       linkBtn("🏠 Home", function () { dr.classList.remove("on"); scrollTo(0, 0); }), linkBtn("💰 Kaise kamate hain", function () { dr.classList.remove("on"); go("#feat"); }),
+      linkBtn("🤖 Bot / API", function () { dr.classList.remove("on"); go("#ways"); }), linkBtn("🧮 Kamai calculator", function () { dr.classList.remove("on"); go("#calc"); }),
       linkBtn("❓ FAQ", function () { dr.classList.remove("on"); go("#faq"); }), linkBtn("🔐 Login", function () { location.hash = "#/login"; }), linkBtn("✨ Account banao", function () { location.hash = "#/signup"; }),
       linkBtn("⬅ ASB Rewards par wapas", backMain)]);
     var nav = h("header", { class: "nav" }, h("button", { class: "icb", "aria-label": "Menu", on: { click: function () { dr.classList.add("on"); } } }, "☰"),
@@ -107,7 +116,26 @@
         h("li", null, "Short link WhatsApp, Instagram, Telegram ya apne bot me lagao."),
         h("li", null, "Kholne wala ek chhota code (captcha) likhta hai, kuch second rukta hai aur aapka link khulta hai — tab 1 asli visit ginta hai."),
         h("li", null, "Kamai dashboard me points me dikhti hai. ", h("span", { "data-min": "1" }, "$5"), " (50,000 pts) hote hi withdraw karo — UPI, Paytm, PayPal, Bank."),
-        h("li", null, "⚠️ 21 din tak account (ya API) use na karo, ya kisi link par lambe samay tak koi visit na ho, to wo links hat jaate hain (kamai account me bachi rehti hai)."))));
+        h("li", null, "⚠️ Kisi link par lambe samay tak (60 din) ek bhi visit na ho to wo link hat jaata hai — kamai account me bachi rehti hai."))));
+    /* v50.3: hero ke peeche chalti rangeen roshni + udte emoji */
+    hero.insertBefore(h("div", { class: "aur", "aria-hidden": "true" }, h("i"), h("i"), h("i"), h("span", { class: "fe f1" }, "💸"), h("span", { class: "fe f2" }, "🔗"), h("span", { class: "fe f3" }, "🚀"), h("span", { class: "fe f4" }, "💰")), hero.firstChild);
+    /* v50.3: kamai calculator */
+    var cv = h("input", { type: "range", min: "100", max: "20000", step: "100", value: "1000", class: "rng", "aria-label": "Roz ke visits" });
+    var cvN = h("b", null, "1,000"), cD = h("b", null, "—"), cM = h("b", null, "—"), cMd = h("small", null, ""), RATE = 2;
+    function calc() { var v = +cv.value, d = v * RATE / 1000; cvN.textContent = num(v); cD.textContent = usd(d); cM.textContent = usd(d * 30); cMd.textContent = "≈ " + dol(d * 30) + " / mahina"; }
+    cv.addEventListener("input", calc); calc();
+    var calcSec = h("section", { class: "sec", id: "calc" }, h("p", { class: "kick" }, "Kamai calculator"), h("h2", null, "Kitna kama sakte ho?"), h("p", { class: "sub" }, "Slider khiskao — roz kitne log aapke links kholte hain?"),
+      h("div", { class: "calc" }, h("div", { class: "cv" }, h("span", null, "Roz ke visits"), cvN), cv,
+        h("div", { class: "cres" }, h("div", null, h("small", null, "ROZ"), cD), h("div", { class: "big" }, h("small", null, "MAHINA (30 din)"), cM, cMd)),
+        h("p", { class: "mu sm" }, "Sirf asli visits ginte hain. Referral bonus is ke upar alag se.")));
+    /* v50.3: link banane ke 3 tareeke — website, Telegram bot, API */
+    var botA = h("a", { class: "btn sm tgb", href: "#/signup" }, "🤖 Bot kholo");
+    var ways = h("section", { class: "sec", id: "ways" }, h("p", { class: "kick" }, "3 tareeke"), h("h2", null, "Jahan chaaho wahan se link banao"), h("p", { class: "sub" }, "Website, Telegram bot ya API — kamai ek hi account me."),
+      h("div", { class: "ways" },
+        h("div", { class: "wy w1" }, h("i", null, "🌐"), h("b", null, "Website"), h("p", null, "Link paste karo, naam rakho, short link lo. Saare stats aur withdraw yahin."), h("a", { class: "btn sm", href: "#/signup" }, "Account banao")),
+        h("div", { class: "wy w2" }, h("i", null, "🤖"), h("b", null, "Telegram bot"), h("p", null, "Bot ko link bhejo — turant short. Kai link ek saath, channel post forward karo, /stats, /withdraw."), botA),
+        h("div", { class: "wy w3" }, h("i", null, "🔑"), h("b", null, "API"), h("p", null, "Movies / file bot me SHORTLINK_URL + API key daalo — har link apne aap short. GPLinks jaisa format."), h("a", { class: "btn sm ghost", href: "#/signup" }, "API key lo"))));
+    fetch("/api/bot").then(function (r) { return r.json(); }).then(function (b) { if (b && b.username) { botA.href = "https://t.me/" + b.username; botA.target = "_blank"; botA.rel = "noopener"; botA.textContent = "🤖 @" + b.username; } else botA.textContent = "🤖 Jald aa raha hai"; }).catch(function () {});
     var feats = [["👁", "Asli visits", "Sirf asli log ginte hain — captcha code + thoda intezaar. Ek network se ek link par din me 1 visit, fake clicks nahi."],
       ["💵", "Har view par kamai", null], ["👥", "Referral bonus", null], ["⚡", "Payout 24–48 ghante", "UPI, Paytm, PayPal, Bank (IMPS) ya USDT. Request bhejo, team check karke bhejti hai."],
       ["📊", "Poore stats", "Roz ke views, kamai, mahine ka graph — sab India time me."], ["🛡", "Saaf content", "18+, betting, loan, fraud wali post report hone par hat jaati hai."],
@@ -125,7 +153,7 @@
       ["Purane links (bina account ke) ka kya?", "Isi phone / browser se login karo — purane saare links apne aap aapke account me aa jaate hain."]];
     var fq = h("div", { class: "faq" }), minP = h("p", null, "Abhi $5 (50,000 pts). Balance itna hote hi Withdraw page se request bhejo.");
     faq.forEach(function (q) { fq.appendChild(h("details", null, h("summary", null, q[0]), q[1] ? h("p", null, q[1]) : minP)); });
-    add(app, [nav, dr, hero,
+    add(app, [nav, dr, hero, ways, calcSec,
       h("section", { class: "sec", id: "feat" }, h("p", { class: "kick" }, "Kyun ASB Links"), h("h2", null, "Hamari khoobiyan"), h("p", { class: "sub" }, "Link, share aur kamai — sab ek jagah."), fgrid),
       h("section", { class: "sec", id: "faq" }, h("h2", null, "Zaroori sawaal"), h("p", { class: "sub" }, "ASB Links ke baare me"), fq),
       h("div", { class: "band" }, h("h2", null, "Kamai shuru karein?"), h("p", null, "Account banao — 1 minute. Pehla short link aaj hi share karo."), h("a", { class: "btn", href: "#/signup" }, "Account banao →")),
@@ -136,7 +164,7 @@
       if (!s || !s.ok) return; n1.textContent = num(s.views) + "+"; n2.textContent = num(s.links != null ? s.links : s.posts) + "+"; n3.textContent = num(s.creators) + "+";
       if (s.ptsPerUsd) PPU = s.ptsPerUsd; var pv = Math.round(s.per1000Usd / 1000 * PPU);
       var s1 = s.short1000Usd != null ? s.short1000Usd : s.per1000Usd, sv = s1 / 1000 * PPU, svT = sv >= 1 ? num(Math.round(sv)) : String(Math.round(sv * 10) / 10);
-      rateTxt.textContent = svT + " pts"; rateTxt2.textContent = "$" + s1; fRate.textContent = "Har asli visit par " + svT + " pts · 1,000 visits = " + num(Math.round(sv * 1000)) + " pts = $" + s1 + ". Kamai roz dashboard me.";
+      RATE = +s1 || 2; calc(); rateTxt.textContent = svT + " pts"; rateTxt2.textContent = "$" + s1; fRate.textContent = "Har asli visit par " + svT + " pts · 1,000 visits = " + num(Math.round(sv * 1000)) + " pts = $" + s1 + ". Kamai roz dashboard me.";
       fRef.textContent = "Dost ko apna link do — uski kamai ka " + s.refPct + "% aapko alag se milta hai (dost ka kuch nahi katta).";
       minP.textContent = "Abhi $" + s.minWithdrawUsd + " (" + num(s.minWithdrawUsd * PPU) + " pts). Balance itna hote hi Withdraw page se request bhejo.";
       [].forEach.call(document.querySelectorAll("[data-min]"), function (x) { x.textContent = "$" + s.minWithdrawUsd; });
@@ -179,7 +207,7 @@
   }
 
   /* ---------- dashboard shell ---------- */
-  var NAVS = [["MAIN", [["dash", "◔", "Dashboard"], ["create", "🔗", "Create Link"], ["posts", "🎞", "My Links"], ["api", "⚙", "API (bot ke liye)"]]], ["EARNINGS", [["withdraw", "💸", "Withdraw"], ["ref", "👥", "Referrals"]]], ["ACCOUNT", [["settings", "⚙", "Settings"], ["support", "🎧", "Support"]]]];
+  var NAVS = [["MAIN", [["dash", "◔", "Dashboard"], ["create", "🔗", "Create Link"], ["posts", "🎞", "My Links"], ["api", "⚙", "API Settings"]]], ["EARNINGS", [["withdraw", "💸", "Withdraw"], ["ref", "👥", "Referrals"]]], ["ACCOUNT", [["settings", "⚙", "Settings"], ["support", "🎧", "Support"]]]];
   function shell() {
     app.textContent = "";
     var side = h("nav", { class: "side", "aria-label": "Menu" }), menuEl = null;
@@ -308,21 +336,59 @@
   }
 
   /* ---------- v50: 🔑 API (movies bot ke liye) ---------- */
+  /* v50.3: alag API settings page — key, on/off, list setting, aaj ka istemal, test, bot setup, code examples, Telegram bot */
   function pApi(main) {
-    var box = h("div", { class: "box" }, h("p", { class: "empty" }, "⏳ …")); add(main, [h("h2", null, "🔑 API — bot ke liye"), box]);
+    var box = h("div", null, h("div", { class: "box" }, h("p", { class: "empty" }, "⏳ …")));
+    add(main, [h("div", { class: "apih" }, h("h2", null, "🔑 API Settings"), h("p", { class: "mu sm" }, "Movies bot, file bot ya apni website se apne aap short link banao — kamai isi account me.")), box]);
+    function line(lbl, v) { var i = h("input", { class: "inp", readonly: true, value: v }); return [h("label", { class: "f" }, lbl), h("div", { class: "linkbox" }, i, h("button", { class: "btn sm", on: { click: function () { copy(v); } } }, "Copy"))]; }
+    function code(txt) { var pre = h("pre", { class: "code" }, txt); return h("div", { class: "codew" }, pre, h("button", { class: "btn sm ghost cpy", on: { click: function () { copy(txt); } } }, "Copy")); }
+    function sw(label, sub, on, cb) {
+      var inp = h("input", { type: "checkbox" }); inp.checked = !!on;
+      inp.addEventListener("change", function () { cb(inp.checked, inp); });
+      return h("label", { class: "swr" }, h("span", null, h("b", null, label), h("small", { class: "mu" }, sub)), h("span", { class: "sw" }, inp, h("i")));
+    }
     function draw(r) {
       box.textContent = "";
-      if (!r || !r.ok) { box.appendChild(h("p", { class: "empty" }, em(r))); return; }
-      var host = String(r.base || location.origin).replace(/^https?:\/\//, ""), ex = r.base + "/api?api=" + r.key + "&url=https://example.com/file", kb = h("input", { class: "inp", readonly: true, value: r.key });
-      function line(lbl, v) { var i = h("input", { class: "inp", readonly: true, value: v }); return [h("label", { class: "f" }, lbl), h("div", { class: "linkbox" }, i, h("button", { class: "btn sm", on: { click: function () { copy(v); } } }, "Copy"))]; }
-      add(box, [h("h3", null, "Aapki API key"), h("div", { class: "linkbox" }, kb, h("button", { class: "btn sm", on: { click: function () { copy(r.key, "🔑 Key copy ho gayi"); } } }, "Copy")),
-        h("p", { class: "mu sm" }, "⚠️ Key kisi ko mat do — is key se bane saare links ki kamai aapke account me aati hai."),
-        h("h3", null, "Movies bot me kaise lagayein"),
-        h("p", { class: "mu sm" }, "Zyadatar movies / file-store bot (jaise GPLinks wale) me ye 2 setting hoti hain:"),
-        line("SHORTLINK_URL (ya SHORTENER_SITE)", host), line("SHORTLINK_API (ya SHORTENER_API)", r.key),
-        h("h3", null, "Seedha API"), line("JSON jawab: { status, shortenedUrl }", ex), line("Sirf link (text)", ex + "&format=text"),
-        h("p", { class: "mu sm" }, "Optional: &alias=apna-naam · &title=Movie+naam · &list=1 (Mini App ki list me dikhe). Ek hi link dobara bhejo to wahi purana short link milta hai. Din me max " + num(r.daily) + " naye link."),
-        h("button", { class: "btn ghost full", on: { click: function (e) { if (!confirm("Nayi key banayein? Purani key turant band ho jayegi — bot me nayi key daalni padegi.")) return; e.currentTarget.disabled = true; api("POST", "/api/me/apikey/new").then(function (x) { if (x && x.ok) { r.key = x.key; draw(r); toast("🔑 Nayi key ban gayi"); } else toast(em(x)); }); } } }, "♻️ Nayi key banao")]);
+      if (!r || !r.ok) { box.appendChild(h("div", { class: "box" }, h("p", { class: "empty" }, em(r)))); return; }
+      var host = String(r.base || location.origin).replace(/^https?:\/\//, ""), ex = r.base + "/api?api=" + r.key + "&url=https://example.com/file";
+      var shown = false, kb = h("input", { class: "inp mono", readonly: true, value: "••••••••••••••••••••" + r.key.slice(-6) });
+      var eye = h("button", { class: "btn sm ghost", on: { click: function () { shown = !shown; kb.value = shown ? r.key : "••••••••••••••••••••" + r.key.slice(-6); eye.textContent = shown ? "🙈" : "👁"; } } }, "👁");
+      var c = r.cfg || { on: true, list: false }, pct = Math.min(100, Math.round((r.today || 0) / (r.daily || 1) * 100));
+      function save(nc, inp) { api("POST", "/api/me/apicfg", nc).then(function (x) { if (x && x.ok) { c = x.cfg; r.cfg = c; toast("✅ Save ho gaya"); } else { if (inp) inp.checked = !inp.checked; toast(em(x)); } }); }
+      // test tool
+      var tu = h("input", { class: "inp", type: "url", inputmode: "url", placeholder: "https://example.com/movie-file", maxlength: "500" }), tout = h("div", { class: "tout" });
+      var tb = h("button", { class: "btn sm", on: { click: function () {
+        var u = tu.value.trim(); if (!/^https?:\/\/\S+\.\S+/i.test(u)) { toast("https:// wala link daalo"); return; }
+        tb.disabled = true; tout.textContent = "⏳ …";
+        fetch("/api?api=" + encodeURIComponent(r.key) + "&url=" + encodeURIComponent(u), { cache: "no-store" }).then(function (x) { return x.json(); }).then(function (j) {
+          tb.disabled = false; tout.textContent = "";
+          if (j && j.status === "success") add(tout, [h("p", { class: "ok" }, "✅ API chal rahi hai"), h("div", { class: "linkbox" }, h("input", { class: "inp", readonly: true, value: j.shortenedUrl }), h("button", { class: "btn sm", on: { click: function () { copy(j.shortenedUrl); } } }, "Copy"))]);
+          else add(tout, h("p", { class: "err" }, "❌ " + ((j && j.message) || "Error")));
+          r.today = (r.today || 0) + (j && j.status === "success" ? 1 : 0);
+        }).catch(function () { tb.disabled = false; tout.textContent = "📶 Internet check karo"; });
+      } } }, "▶ Test karo");
+      var tabsBox = h("div"), tabs = [["🤖 Movies bot", function () { return [h("p", { class: "mu sm" }, "Zyadatar movies / file-store bot (GPLinks jaise) me ye 2 setting hoti hain:"), line("SHORTLINK_URL (ya SHORTENER_SITE)", host), line("SHORTLINK_API (ya SHORTENER_API)", r.key)]; }],
+        ["🌐 Link", function () { return [line("JSON jawab: { status, shortenedUrl }", ex), line("Sirf link (text)", ex + "&format=text")]; }],
+        ["🐍 Python", function () { return [code("import requests\nr = requests.get(\"" + r.base + "/api\", params={\"api\": \"" + r.key + "\", \"url\": \"https://example.com\"})\nprint(r.json()[\"shortenedUrl\"])")]; }],
+        ["🟨 JS", function () { return [code("const r = await fetch(\"" + r.base + "/api?api=" + r.key + "&url=\" + encodeURIComponent(\"https://example.com\"));\nconst j = await r.json();\nconsole.log(j.shortenedUrl);")]; }],
+        ["🐘 PHP", function () { return [code("<?php\n$j = json_decode(file_get_contents(\"" + r.base + "/api?api=" + r.key + "&url=\" . urlencode(\"https://example.com\")), true);\necho $j[\"shortenedUrl\"];")]; }]];
+      var tbar = h("div", { class: "tabs2" });
+      tabs.forEach(function (t, i) { tbar.appendChild(h("button", { class: i === 0 ? "on" : "", on: { click: function (e) { [].forEach.call(tbar.children, function (b) { b.classList.remove("on"); }); e.currentTarget.classList.add("on"); tabsBox.textContent = ""; add(tabsBox, t[1]()); } } }, t[0])); });
+      add(tabsBox, tabs[0][1]());
+      add(box, [
+        h("div", { class: "box apik" }, h("div", { class: "apist" }, h("span", { class: "dot " + (c.on ? "on" : "") }), h("b", null, c.on ? "API chalu hai" : "API band hai"), h("span", { class: "sp" }), h("small", { class: "mu" }, "Aaj " + num(r.today || 0) + " / " + num(r.daily) + " naye link")),
+          (function () { var i = h("i"); i.style.width = Math.max(pct, (r.today ? 2 : 0)) + "%"; return h("div", { class: "bar" }, i); })(),
+          h("h3", null, "Aapki API key"), h("div", { class: "linkbox" }, kb, eye, h("button", { class: "btn sm", on: { click: function () { copy(r.key, "🔑 Key copy ho gayi"); } } }, "Copy")),
+          h("p", { class: "mu sm" }, "⚠️ Key kisi ko mat do — is key se bane saare links ki kamai aapke account me aati hai."),
+          h("button", { class: "btn ghost sm", on: { click: function (e) { if (!confirm("Nayi key banayein? Purani key turant band ho jayegi — bot me nayi key daalni padegi.")) return; e.currentTarget.disabled = true; api("POST", "/api/me/apikey/new").then(function (x) { if (x && x.ok) { r.key = x.key; draw(r); toast("🔑 Nayi key ban gayi"); } else toast(em(x)); }); } } }, "♻️ Nayi key banao")),
+        h("div", { class: "box" }, h("h3", null, "⚙️ Settings"),
+          sw("API chalu", "Band karoge to is key se naye link nahi banenge (purane chalte rahenge).", c.on, function (v, inp) { save({ on: v, list: c.list }, inp); setTimeout(function () { draw(r); }, 400); }),
+          sw("Naye API link \u201cSabke links\u201d me", "Title wale API links Mini App ki list me dikhenge (zyada visit). Har link par &list=0/1 se badal sakte ho.", c.list, function (v, inp) { save({ on: c.on, list: v }, inp); })),
+        h("div", { class: "box" }, h("h3", null, "🧪 API test karo"), h("p", { class: "mu sm" }, "Koi link daalo — API se short link ban ke dikhega (asli link banega, aapke My Links me aayega)."), h("div", { class: "linkbox" }, tu, tb), tout),
+        h("div", { class: "box" }, h("h3", null, "📘 Kaise lagayein"), tbar, tabsBox,
+          h("p", { class: "mu sm" }, "Optional: &alias=apna-naam · &title=Movie+naam · &list=1 ya 0 · &format=text. Ek hi link dobara bhejo to wahi purana short link milta hai.")),
+        h("div", { class: "box tgbox" }, h("h3", null, "🤖 Telegram bot se bhi"), h("p", { class: "mu sm" }, r.botTg ? "✅ Aapka Telegram is account se juda hai — bot ke links aur kamai yahin dikhte hain." : "Bot me ye bhejo to bot aur website ek hi account ban jaayenge (bot me pehle se kamai na ho tab):"),
+          r.botTg ? null : code("/connect " + r.key), (function () { var a = h("a", { class: "btn sm tgb", target: "_blank", rel: "noopener", href: "#" }, "🤖 Bot kholo"); fetch("/api/bot").then(function (x) { return x.json(); }).then(function (b) { if (b && b.username) { a.href = "https://t.me/" + b.username; a.textContent = "🤖 @" + b.username; } else a.remove(); }).catch(function () { a.remove(); }); return a; })())]);
     }
     api("GET", "/api/me/apikey").then(draw);
   }

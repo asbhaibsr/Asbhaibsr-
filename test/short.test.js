@@ -9,7 +9,7 @@ const UA = { "user-agent": "Mozilla/5.0 (Linux; Android 13) Chrome/120 Mobile", 
 const ENV = (vd) => ({ vd: vd || "ab".repeat(12), wd: false, sw: 390, sh: 844, tz: "Asia/Kolkata" });
 
 async function boot(over = {}) {
-  const cfg = load({ APP_SECRET: "t", MAIN_APP_URL: "", PUBLIC_URL: "https://up.example.com", SHORT_WAIT_SECONDS: "1", ADMIN_KEY: "adm", SHORT_IP_DAILY_CAP: "3", SHORT_DEV_DAILY_CAP: "50", SHORT_MIN_SOLVE_MS: "150", NO_PURGE: "1", ...over });
+  const cfg = load({ APP_SECRET: "t", MAIN_APP_URL: "", PUBLIC_URL: "https://up.example.com", SHORT_WAIT_SECONDS: "1", ADMIN_KEY: "adm", SHORT_IP_DAILY_CAP: "3", SHORT_DEV_DAILY_CAP: "50", SHORT_MIN_SOLVE_MS: "150", NO_PURGE: "1", SHORT_PAGES: "1", ...over });
   cfg.NO_PURGE = true;
   const store = new MemoryStore(); const app = createApp(store, cfg);
   const server = await new Promise((r) => { const s = app.listen(0, "127.0.0.1", () => r(s)); });
