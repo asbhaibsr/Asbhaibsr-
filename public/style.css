@@ -429,3 +429,5 @@ body{font-size:1rem;line-height:1.55}
 /* v58: Google login */
 .gwrap{margin-top:14px}.gwrap .orl{display:flex;align-items:center;gap:10px;color:var(--mu,#9aa);font-size:12px;margin:4px 0 10px}.gwrap .orl:before,.gwrap .orl:after{content:"";flex:1;height:1px;background:rgba(127,127,127,.3)}
 .gbtn{justify-content:center;gap:8px;text-decoration:none}.gbtn .gic{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#fff;color:#4285f4;font:900 14px/1 Arial,sans-serif}
+/* v59: Google sabse upar */
+.gtop{margin:14px 0 6px}.gtop .gsi{display:flex;justify-content:center;min-height:44px}.emtog{margin-top:6px}

@@ -26,8 +26,9 @@ function createApp(store, cfg) {
   app.use(helmet({
     crossOriginResourcePolicy: { policy: "cross-origin" },   // main app (other origin) must be able to show the image
     contentSecurityPolicy: { directives: {
-      defaultSrc: ["'self'"], scriptSrc: ["'self'"], styleSrc: ["'self'"], imgSrc: ["'self'", "data:", "blob:", "https:"],
-      connectSrc: ["'self'"], objectSrc: ["'none'"], frameAncestors: ["'none'"], baseUri: ["'self'"], formAction: ["'self'"],
+      // v59: "Google se login" ka button (sirf accounts.google.com — aur kuch nahi)
+      defaultSrc: ["'self'"], scriptSrc: ["'self'", "https://accounts.google.com/gsi/client"], styleSrc: ["'self'", "https://accounts.google.com/gsi/style"], imgSrc: ["'self'", "data:", "blob:", "https:"],
+      connectSrc: ["'self'", "https://accounts.google.com/gsi/"], frameSrc: ["https://accounts.google.com/gsi/"], objectSrc: ["'none'"], frameAncestors: ["'none'"], baseUri: ["'self'"], formAction: ["'self'"],
     } },
   }));
 

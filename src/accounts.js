@@ -127,7 +127,66 @@ function mount(app, store, cfg, h) {
   const rlG = limiter({ windowMs: 10 * 60e3, max: 30, key: (r) => "g|" + ipOf(r) });
   const ck = (req, k) => { const m = new RegExp("(?:^|;\\s*)" + k + "=([A-Za-z0-9_-]{10,80})").exec(String(req.headers.cookie || "")); return m ? m[1] : ""; };
   const gBack = (res, msg) => res.redirect(302, "/#/login?g=" + encodeURIComponent(msg));
-  app.get("/api/auth/google/on", (req, res) => { res.set("Cache-Control", "no-store"); res.json({ ok: true, on: GOK() }); });
+  /* Google ke claims se account: same email = wahi account; naya ho to banao */
+  async function gAccount(req, c, ref) {
+    const email = String(c.email || "").trim().toLowerCase(); if (!EMAIL_RE.test(email) || /@t\.links$/.test(email)) return { error: "google" };
+    let a = await store.getAccountByEmail(email), fresh = false;
+    if (a) {
+      if (a.banned) return { error: "banned" };
+      if (AX.lockedAcct(a)) return { error: "locked" };
+      if (!a.gsub) await store.updateAccount(a._id, { gsub: String(c.sub || "").slice(0, 64) });
+      else if (c.sub && a.gsub !== String(c.sub)) return { error: "google" };
+    } else {
+      let refBy = /^[A-Za-z0-9_-]{6,32}$/.test(String(ref || "")) ? String(ref) : ""; if (refBy && !(await store.getAccount(refBy))) refBy = "";
+      a = { _id: newId(9), email, name: clean(c.name || c.given_name, 40) || email.split("@")[0], pw: await AX.hashPw(crypto.randomBytes(18).toString("hex")), createdAt: Date.now(), refBy: refBy || null, pay: null, banned: false, ipHash: S.hash(ipOf(req)), logins: [], via: "google", gsub: String(c.sub || "").slice(0, 64) };
+      try { await store.createAccount(a); fresh = true; } catch (e) { const b = await store.getAccountByEmail(email); if (!b) throw e; a = b; }
+      await AX.refCheck(a, req, devOf(req)).catch(() => {});
+      if (h.notify) h.notify.send("🆕 <b>Naya user (Google)</b>\n" + h.notify.esc(a.name) + " · " + h.notify.esc(maskMail(a.email)) + (a.refBy ? "\n👥 refer se" : ""));
+    }
+    return { a, fresh };
+  }
+  /* v59: Google button (GIS) ka ID token yahin jaancho — Google ki public keys cache me (har login par Google ko call nahi) */
+  const GK = { keys: {}, exp: 0, forced: 0 };
+  async function gKeys(force) {
+    if (Object.keys(GK.keys).length && Date.now() < GK.exp && (!force || Date.now() - GK.forced < 300e3)) return GK.keys;
+    if (force) GK.forced = Date.now();
+    const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), 10000);
+    try {
+      const r = await fetch("https://www.googleapis.com/oauth2/v3/certs", { signal: ctrl.signal }); const j = await r.json().catch(() => ({}));
+      const m = /max-age=(\d+)/.exec(r.headers.get("cache-control") || ""); const ttl = Math.min(Math.max(m ? +m[1] : 3600, 600), 86400) * 1000;
+      const keys = {}; for (const k of (j && j.keys) || []) if (k && k.kty === "RSA" && k.kid && k.n && k.e) keys[k.kid] = k;
+      if (Object.keys(keys).length) { GK.keys = keys; GK.exp = Date.now() + ttl; }
+    } catch (e) { console.error("google certs", e.message || e); } finally { clearTimeout(tm); }
+    return GK.keys;
+  }
+  async function gVerify(cred) {
+    if (!cfg.GOOGLE_CLIENT_ID || typeof cred !== "string" || cred.length > 4096) return null;
+    const p = cred.split("."); if (p.length !== 3) return null;
+    let hd, c; try { hd = JSON.parse(Buffer.from(p[0], "base64url").toString("utf8")); c = JSON.parse(Buffer.from(p[1], "base64url").toString("utf8")); } catch (e) { return null; }
+    if (!hd || hd.alg !== "RS256" || !hd.kid) return null;
+    let jwk = (await gKeys())[hd.kid]; if (!jwk) jwk = (await gKeys(true))[hd.kid]; if (!jwk) return null;
+    let ok = false; try { ok = crypto.verify("RSA-SHA256", Buffer.from(p[0] + "." + p[1]), crypto.createPublicKey({ key: { kty: "RSA", n: jwk.n, e: jwk.e }, format: "jwk" }), Buffer.from(p[2], "base64url")); } catch (e) { ok = false; }
+    if (!ok) return null;
+    if (c.aud !== cfg.GOOGLE_CLIENT_ID || !["accounts.google.com", "https://accounts.google.com"].includes(c.iss) || !(c.exp > Date.now() / 1000 - 60) || (c.email_verified !== true && c.email_verified !== "true")) return null;
+    return c;
+  }
+  h.gVerify = gVerify;
+  app.post("/api/auth/google/gis", rlAuth, jsonBody, async (req, res) => {
+    try {
+      const b = req.body || {}; const c = await gVerify(String(b.credential || ""));
+      if (!c) return res.status(401).json({ ok: false, error: "google" });
+      const ga = await gAccount(req, c, b.ref); if (ga.error) return res.status(ga.error === "banned" ? 403 : 401).json({ ok: false, error: ga.error });
+      const a = ga.a;
+      if (AX.twofaOn(a)) {
+        if (!b.code) return res.status(401).json({ ok: false, error: "need_2fa" });
+        if (!AX.totpCheck(a, b.code)) { await AX.loginFail(a); return res.status(401).json({ ok: false, error: "bad_code" }); }
+      }
+      const claimed = await claim(req, a);
+      await AX.afterLogin(req, a).catch(() => {});
+      res.json({ ok: true, token: tokenFor(a), me: pub(a), claimed, fresh: ga.fresh });
+    } catch (e) { console.error("google gis", e); res.status(500).json({ ok: false, error: "server" }); }
+  });
+  app.get("/api/auth/google/on", (req, res) => { res.set("Cache-Control", "no-store"); res.json({ ok: true, on: GOK() || !!cfg.GOOGLE_CLIENT_ID, cid: cfg.GOOGLE_CLIENT_ID || "", gis: !!cfg.GOOGLE_CLIENT_ID, redirect: GOK() }); });
   app.get("/api/auth/google/start", rlG, (req, res) => {
     if (!GOK()) return gBack(res, "off");
     const n = crypto.randomBytes(18).toString("base64url"), ref = /^[A-Za-z0-9_-]{6,32}$/.test(String(req.query.ref || "")) ? String(req.query.ref) : "";
@@ -158,20 +217,7 @@ function mount(app, store, cfg, h) {
       let c = {}; try { c = JSON.parse(Buffer.from(idt[1], "base64url").toString("utf8")); } catch (e) { return gBack(res, "google"); }
       const now = Date.now() / 1000;
       if (c.aud !== cfg.GOOGLE_CLIENT_ID || !["accounts.google.com", "https://accounts.google.com"].includes(c.iss) || !(c.exp > now) || c.email_verified !== true && c.email_verified !== "true") return gBack(res, "google");
-      const email = String(c.email || "").trim().toLowerCase(); if (!EMAIL_RE.test(email) || /@t\.links$/.test(email)) return gBack(res, "google");
-      let a = await store.getAccountByEmail(email), fresh = false;
-      if (a) {
-        if (a.banned) return gBack(res, "banned");
-        if (AX.lockedAcct(a)) return gBack(res, "locked");
-        if (!a.gsub) await store.updateAccount(a._id, { gsub: String(c.sub || "").slice(0, 64) });
-        else if (c.sub && a.gsub !== String(c.sub)) return gBack(res, "google");
-      } else {
-        let refBy = st.ref; if (refBy && !(await store.getAccount(refBy))) refBy = "";
-        a = { _id: newId(9), email, name: clean(c.name || c.given_name, 40) || email.split("@")[0], pw: await AX.hashPw(crypto.randomBytes(18).toString("hex")), createdAt: Date.now(), refBy: refBy || null, pay: null, banned: false, ipHash: S.hash(ipOf(req)), logins: [], via: "google", gsub: String(c.sub || "").slice(0, 64) };
-        try { await store.createAccount(a); fresh = true; } catch (e) { const b = await store.getAccountByEmail(email); if (!b) throw e; a = b; }
-        await AX.refCheck(a, req, devOf(req)).catch(() => {});
-        if (h.notify) h.notify.send("🆕 <b>Naya user (Google)</b>\n" + h.notify.esc(a.name) + " · " + h.notify.esc(maskMail(a.email)) + (a.refBy ? "\n👥 refer se" : ""));
-      }
+      const ga = await gAccount(req, c, st.ref); if (ga.error) return gBack(res, ga.error); const a = ga.a, fresh = ga.fresh;
       const one = crypto.randomBytes(24).toString("base64url");
       if (GONE.size > 5000) for (const [k, v] of GONE) if (v.exp < Date.now()) GONE.delete(k);
       GONE.set(one, { a: a._id, tfa: AX.twofaOn(a), exp: Date.now() + 5 * 60e3, n: 0, own: st.own, fresh });

@@ -294,21 +294,44 @@
     var c2 = h("input", { class: "inp", inputmode: "numeric", autocomplete: "one-time-code", maxlength: "6", placeholder: "6 ank — authenticator app se", id: "c2" }), c2w = h("div", { hidden: true }, h("label", { class: "f", for: "c2" }, "🔐 2-step code"), c2);
     var eyeB = h("button", { type: "button", class: "eye", "aria-label": "Password dikhao", on: { click: function () { pw.type = pw.type === "password" ? "text" : "password"; eyeB.textContent = pw.type === "password" ? "👁" : "🙈"; } } }, "👁");
     var pend = ""; try { pend = localStorage.getItem(PEND) || ""; } catch (e) {}
-    /* v58: Google se login / account — same email = wahi account */
+    /* v58/v59: Google se login sabse upar — same email = wahi account. Email / password wala login ek click ke peeche. */
     var gref = ""; try { gref = localStorage.getItem(REF_KEY) || ""; } catch (e) {}
-    var gb = h("a", { class: "btn ghost full gbtn", href: "/api/auth/google/start?ref=" + encodeURIComponent(gref) + "&o=" + encodeURIComponent(owner() || "") }, h("span", { class: "gic" }, "G"), mode === "signup" ? " Google se account banao" : " Google se login");
-    var gw = h("div", { class: "gwrap", hidden: true }, h("div", { class: "orl" }, h("span", null, "ya")), gb, mode === "signup" ? h("p", { class: "mu sm center" }, "Google se account banakar bhi aap upar wale rules maante ho.") : null);
-    fetch("/api/auth/google/on").then(function (r) { return r.json(); }).then(function (j) { if (j && j.on) gw.hidden = false; }).catch(function () {});
+    var gHost = h("div", { class: "gsi" }), gErr = h("p", { class: "err" }), gCred = "";
+    var gc2 = h("input", { class: "inp", inputmode: "numeric", autocomplete: "one-time-code", maxlength: "6", placeholder: "6 ank — authenticator app se" }), gc2w = h("div", { hidden: true }, h("label", { class: "f" }, "🔐 2-step code"), gc2, h("button", { type: "button", class: "btn full", on: { click: function () { gSend(gCred, gc2.value.trim()); } } }, "Login karo →"));
+    var gw = h("div", { class: "gwrap gtop", hidden: true }, gHost, gc2w, gErr, mode === "signup" ? h("p", { class: "mu sm center" }, "Google se account banakar aap 18+ hone aur ", h("a", { href: "/terms", target: "_blank" }, "rules"), " maanne ki baat maante ho.") : null);
+    var emw = h("div", { class: "emw" });
+    var emT = h("button", { type: "button", class: "btn ghost full emtog", hidden: true, on: { click: function () { emw.hidden = false; emT.hidden = true; (mode === "signup" ? nm : em_).focus(); } } }, mode === "signup" ? "📧 Email se account banao" : "📧 Email / password se login");
+    function gSend(cred, code) {
+      gErr.textContent = ""; gCred = cred;
+      api("POST", "/api/auth/google/gis", { credential: cred, code: code || "", ref: gref, ownerId: owner() }).then(function (r) {
+        if (r && r.ok && r.token) { setTok(r.token); ME = null; toast(r.fresh ? "✅ Account ban gaya — swagat hai!" : "✅ Google se login ho gaya"); var pd = ""; try { pd = localStorage.getItem(PEND) || ""; } catch (e) {} location.hash = pd ? "#/create" : "#/dash"; route(); return; }
+        if (r && (r.error === "need_2fa" || r.error === "bad_code")) { gc2w.hidden = false; gc2.focus(); gErr.textContent = r.error === "bad_code" ? "Code galat — app me naya code dekho" : "Authenticator app ka 6 ank ka code daalo"; return; }
+        gErr.textContent = r && r.error === "banned" ? "🚫 Account band hai" : r && r.error === "locked" ? "Bahut galat koshish — 15 minute baad" : "Google login nahi hua — dobara try karo";
+      });
+    }
+    function gRedirectBtn() { gHost.textContent = ""; gHost.appendChild(h("a", { class: "btn ghost full gbtn", href: "/api/auth/google/start?ref=" + encodeURIComponent(gref) + "&o=" + encodeURIComponent(owner() || "") }, h("span", { class: "gic" }, "G"), mode === "signup" ? " Google se account banao" : " Google se login")); }
+    fetch("/api/auth/google/on").then(function (r) { return r.json(); }).then(function (j) {
+      if (!j || !j.on) return;                                     // Google band = email form seedha dikhta hai
+      gw.hidden = false; emw.hidden = true; emT.hidden = false;
+      if (!j.gis || !j.cid) return gRedirectBtn();
+      var go2 = function () { try { google.accounts.id.initialize({ client_id: j.cid, callback: function (x) { if (x && x.credential) gSend(x.credential); }, ux_mode: "popup", auto_select: false, cancel_on_tap_outside: true, itp_support: true });
+          var w = Math.min(400, Math.max(220, Math.floor(gHost.getBoundingClientRect().width || 320)));
+          google.accounts.id.renderButton(gHost, { type: "standard", theme: "filled_blue", size: "large", text: mode === "signup" ? "signup_with" : "continue_with", shape: "pill", logo_alignment: "center", width: w }); } catch (e) { gRedirectBtn(); } };
+      if (window.google && google.accounts && google.accounts.id) return go2();
+      var sc = document.createElement("script"); sc.src = "https://accounts.google.com/gsi/client"; sc.async = true; sc.onload = go2; sc.onerror = function () { if (j.on && GOKR(j)) gRedirectBtn(); else { gw.hidden = true; emw.hidden = false; emT.hidden = true; } }; document.head.appendChild(sc);
+    }).catch(function () {});
+    function GOKR(j) { return !!j.redirect; }
     var form = h("form", { class: "acard", on: { submit: function (e) { e.preventDefault(); go_(); } } },
       h("h1", null, mode === "signup" ? "Free account banao" : "Wapas swagat hai 👋"),
       h("p", { class: "mu" }, mode === "signup" ? "1 minute — phir link banao aur har visit par kamao." : "Apne ASB Links dashboard me login karo."),
       pend ? h("div", { class: "pendb" }, "🔗 Aapka link taiyaar rakha hai — account bante hi short link ban jayega.") : null,
       h("div", { class: "tabs" }, h("button", { type: "button", class: mode === "login" ? "on" : "", on: { click: function () { location.hash = "#/login"; } } }, "Login"), h("button", { type: "button", class: mode === "signup" ? "on" : "", on: { click: function () { location.hash = "#/signup"; } } }, "Naya account")),
-      mode === "signup" ? [h("label", { class: "f", for: "nm" }, "Naam"), nm] : null,
-      h("label", { class: "f", for: "em" }, "Email"), em_, h("label", { class: "f", for: "pw" }, "Password"), h("div", { class: "pwr" }, pw, eyeB), c2w,
-      mode === "login" ? h("p", { class: "fgt" }, h("a", { href: "#/forgot" }, "Password bhool gaye?")) : null,
-      mode === "signup" ? h("p", { class: "agree" }, "Account banakar aap maante hain ki aap 18+ ho aur ", h("a", { href: "/terms", target: "_blank" }, "rules"), " maante ho: chori ka content, 18+, scam, virus wale link nahi.") : null,
-      err, btn, gw,
+      gw, emT,
+      add(emw, [mode === "signup" ? [h("label", { class: "f", for: "nm" }, "Naam"), nm] : null,
+        h("label", { class: "f", for: "em" }, "Email"), em_, h("label", { class: "f", for: "pw" }, "Password"), h("div", { class: "pwr" }, pw, eyeB), c2w,
+        mode === "login" ? h("p", { class: "fgt" }, h("a", { href: "#/forgot" }, "Password bhool gaye?")) : null,
+        mode === "signup" ? h("p", { class: "agree" }, "Account banakar aap maante hain ki aap 18+ ho aur ", h("a", { href: "/terms", target: "_blank" }, "rules"), " maante ho: chori ka content, 18+, scam, virus wale link nahi.") : null,
+        err, btn]) || emw,
       h("p", { class: "center mu sm alt2" }, mode === "signup" ? "Pehle se account hai? " : "Naya ho? ", h("a", { href: mode === "signup" ? "#/login" : "#/signup" }, mode === "signup" ? "Login karo" : "Free account banao")));
     btn.style.marginTop = "16px";
     function go_() {
@@ -328,7 +351,7 @@
       h("div", { class: "asx" }, h("h2", null, "Link chhota karo, ", h("span", { class: "gt" }, "har visit par kamao")),
         h("ul", { class: "ck" }, h("li", null, "Visitor ko sirf 1 page — zyada visits poore"), h("li", null, "Website, Telegram bot aur API"), h("li", null, "UPI, wallet, Bank, USDT me payout"), h("li", null, "Naqli click nahi ginte — saaf kamai"))));
     add(app, [nav, h("div", { class: "authx", id: "main" }, side, h("div", { class: "aform" }, form, h("p", { class: "center mu sm" }, h("a", { href: MAIN_SITE }, "⬅ ASB Rewards"))))]);
-    (mode === "signup" ? nm : em_).focus();
+    if (!emw.hidden) (mode === "signup" ? nm : em_).focus();
   }
 
   /* ---------- dashboard shell ---------- */

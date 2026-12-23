@@ -51,3 +51,22 @@ test("Google login: band ho to button nahi; naya account; same email = wahi acco
     assert.match(await googleLogin(call, { email: "ali@gmail.com", sub: "chor" }), /g=google/, "doosra Google account usi email par nahi");
   } finally { server.close(); }
 });
+
+test("v59: Google button (GIS) ka token yahin jaancha jaata hai — sahi sign = login, galat = nahi", async () => {
+  const crypto = require("crypto"); const { privateKey, publicKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 }); const jwk = publicKey.export({ format: "jwk" });
+  let certCalls = 0; const prevFetch = global.fetch;
+  global.fetch = async (url, opt) => { if (String(url) === "https://www.googleapis.com/oauth2/v3/certs") { certCalls++; return new Response(JSON.stringify({ keys: [{ ...jwk, kid: "k1", alg: "RS256" }] }), { headers: { "content-type": "application/json", "cache-control": "public, max-age=20000" } }); } return prevFetch(url, opt); };
+  const sign = (c, k = privateKey, kid = "k1") => { const hd = b64({ alg: "RS256", kid }), p = b64(c); return hd + "." + p + "." + crypto.sign("RSA-SHA256", Buffer.from(hd + "." + p), k).toString("base64url"); };
+  const { server, call } = await boot({ GOOGLE_CLIENT_SECRET: "" });
+  try {
+    const on = (await call("GET", "/api/auth/google/on")).json; assert.equal(on.on, true); assert.equal(on.gis, true); assert.equal(on.cid, "cid.apps.googleusercontent.com"); assert.equal(on.redirect, false, "secret ke bina redirect wala nahi");
+    const good = { iss: "accounts.google.com", aud: "cid.apps.googleusercontent.com", exp: Date.now() / 1000 + 600, sub: "s1", email: "gis@gmail.com", email_verified: true, name: "Gis" };
+    const r = await call("POST", "/api/auth/google/gis", {}, { credential: sign(good) }); assert.ok(r.json.ok && r.json.token && r.json.fresh);
+    const r2 = await call("POST", "/api/auth/google/gis", {}, { credential: sign(good) }); assert.equal(r2.json.me.id, r.json.me.id); assert.equal(certCalls, 1, "keys cache me");
+    const other = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey;
+    assert.equal((await call("POST", "/api/auth/google/gis", {}, { credential: sign(good, other) })).status, 401, "galat sign");
+    assert.equal((await call("POST", "/api/auth/google/gis", {}, { credential: sign({ ...good, aud: "x" }) })).status, 401, "galat client");
+    const t = sign(good).split("."); t[1] = b64({ ...good, email: "boss@gmail.com" });
+    assert.equal((await call("POST", "/api/auth/google/gis", {}, { credential: t.join(".") })).status, 401, "badla hua token");
+  } finally { server.close(); global.fetch = prevFetch; }
+});
