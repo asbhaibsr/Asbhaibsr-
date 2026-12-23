@@ -39,7 +39,7 @@ function ownDeploy(host) {
 }
 const page = () => "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>ASB Links</title>" +
   "<body style='margin:0;display:grid;place-items:center;min-height:100vh;background:#0b0a18;color:#fff;font:600 16px system-ui;text-align:center'>" +
-  "<div><p>✅ Asli ASB Links yahan hai</p><p><a style='color:#ffc83d' href='" + REAL.links + "'>ASB Links kholo</a> · <a style='color:#ffc83d' href='" + REAL.bot + "'>ASB Rewards bot</a></p></div>" +
+  "<div><p>✅ Asli ASB Links yahan hai</p><p><a style='color:#ffc83d' href='" + REAL.links + "'>ASB Links kholo</a> · <a style='color:#ffc83d' href='" + REAL.bot + "'>ASB Rewards bot</a> · <a style='color:#ffc83d' href='" + REAL.main + "'>ASB Rewards website</a></p><small style='opacity:.7'>© ASB · Copyright by @" + hx("6173626861696273") + "72 · All rights reserved</small></div>" +
   "<script>(function(){var a='" + REAL.links + "',b='" + REAL.linksFb + "',d=0;function go(u){if(d)return;d=1;location.replace(u+'/?from=copy');}" +
   "var i=new Image();i.onload=function(){go(a)};i.onerror=function(){go(b)};i.src=a+'/favicon.svg?t='+Date.now();setTimeout(function(){go(b)},4000);})();</script>";
 

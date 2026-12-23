@@ -251,7 +251,7 @@
         h("div", null, h("b", null, "Product"), h("a", { href: "#/signup" }, "Short link"), h("a", { href: "#ways" }, "Telegram bot"), h("a", { href: "#ways" }, "API"), h("a", { href: "#pub" }, "Publisher"), h("a", { href: "#adv" }, "Advertiser")),
         h("div", null, h("b", null, "Company"), h("a", { href: "/about" }, "About"), h("a", { href: "/blog" }, "Blog / Updates"), h("a", { href: "/guide" }, "Kaise use karein"), h("a", { href: "/help" }, "Help Center"), h("a", { href: "/contact" }, "Contact"), h("a", { href: MAIN_SITE }, "ASB Rewards")),
         h("div", null, h("b", null, "Legal"), h("a", { href: "/terms" }, "Terms & rules"), h("a", { href: "/privacy" }, "Privacy Policy"), h("a", { href: "/disclaimer" }, "Disclaimer"), h("a", { href: "/report" }, "Report Abuse"))),
-        h("div", { class: "in cp" }, "© " + new Date().getFullYear() + " ASB Rewards · ASB Links · Copyright by @asbhaibsr"))]);
+        h("div", { class: "in cp" }, "© " + new Date().getFullYear() + " ASB Rewards · ASB Links"))]);
     if (X.applySite) X.applySite(app);
     fetch("/api/stats").then(function (r) { return r.json(); }).then(function (s) {
       if (!s || !s.ok) return; n1.textContent = num(s.views) + "+"; n2.textContent = num(s.links != null ? s.links : s.posts) + "+"; n3.textContent = num(s.creators) + "+";

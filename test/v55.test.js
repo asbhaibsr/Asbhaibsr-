@@ -41,12 +41,12 @@ test("EDGE_SECRET: sirf apna Worker visitor IP bata sakta hai", () => {
   assert.equal(pickIp("6.6.6.6, 172.70.1.1", "", false), "172.70.1.1", "galat / bina secret = Cloudflare wala IP hi (naqli nahi)");
 });
 
-test("parivaar footer + whoami", async () => {
+test("parivaar API (sirf data) + whoami, apni site par footer nahi", async () => {
   const { server, call } = await boot({ MAIN_APP_URL: "https://main.example.com" });
   try {
     const f = await call("GET", "/api/family"); assert.equal(f.json.main, "https://main.example.com"); assert.equal(f.json.links, "https://up.example.com"); assert.match(f.json.app, /^https:\/\/t\.me\//);
     const w = await call("GET", "/api/whoami"); assert.equal(w.json.asb, "links"); assert.match(w.json.k, /^[a-f0-9]{16}$/);
-    const idx = await call("GET", "/"); assert.match(idx.text, /fam\.js/);
+    const idx = await call("GET", "/"); assert.doesNotMatch(idx.text, /fam\.js/, "v57: apni site par parivaar footer nahi");
   } finally { server.close(); }
 });
 
