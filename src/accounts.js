@@ -1,4 +1,9 @@
 "use strict";
+/* ──────────────────────────────────────────────────────────────
+   Copyright by - @asbhaibsr · All rights reserved.
+   Bina likhit permission copy / use / bechna mana hai — LICENSE dekho.
+   Repo / code chahiye to Telegram par baat karein: https://t.me/asbhaibsr
+   ────────────────────────────────────────────────────────────── */
 /* Creator accounts (email + password), dashboard stats, referral, withdraw, admin payouts.
    Token: "Authorization: Bearer <signed {t:'a', a:<acctId>}>" — 90 din chalta hai. */
 const crypto = require("crypto");

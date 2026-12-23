@@ -1,4 +1,9 @@
 "use strict";
+/* ──────────────────────────────────────────────────────────────
+   Copyright by - @asbhaibsr · All rights reserved.
+   Bina likhit permission copy / use / bechna mana hai — LICENSE dekho.
+   Repo / code chahiye to Telegram par baat karein: https://t.me/asbhaibsr
+   ────────────────────────────────────────────────────────────── */
 const crypto = require("crypto");
 
 const b64u = (buf) => Buffer.from(buf).toString("base64url");
@@ -37,12 +42,12 @@ const CF = new net.BlockList(), PRIV = new net.BlockList();
 ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16", "100.64.0.0/10", "0.0.0.0/8"].forEach((c) => { const [a, b] = c.split("/"); PRIV.addSubnet(a, +b, "ipv4"); });
 ["::1/128", "fc00::/7", "fe80::/10"].forEach((c) => { const [a, b] = c.split("/"); PRIV.addSubnet(a, +b, "ipv6"); });
 const fam = (ip) => (net.isIPv4(ip) ? "ipv4" : "ipv6");
-function pickIp(xff, remote) {
+function pickIp(xff, remote, edgeOk = true) {
   const ips = String(xff || "").split(",").slice(0, 30).map((x) => x.trim().replace(/^\[|\]$/g, "")).filter((x) => net.isIP(x));
   while (ips.length > 1 && PRIV.check(ips[ips.length - 1], fam(ips[ips.length - 1]))) ips.pop();
   if (!ips.length) return String(remote || "0").replace(/^::ffff:/, "");
   const last = ips[ips.length - 1];
-  if (ips.length > 1 && CF.check(last, fam(last))) return ips[ips.length - 2];
+  if (edgeOk && ips.length > 1 && CF.check(last, fam(last))) return ips[ips.length - 2];   // v55: sirf apne Worker (EDGE_SECRET) wala
   return last;
 }
 

@@ -1,4 +1,10 @@
 "use strict";
+/* ──────────────────────────────────────────────────────────────
+   Copyright by - @asbhaibsr · All rights reserved.
+   Bina likhit permission copy / use / bechna mana hai — LICENSE dekho.
+   Repo / code chahiye to Telegram par baat karein: https://t.me/asbhaibsr
+   Ref: 0x6173
+   ────────────────────────────────────────────────────────────── */
 const cfg = require("./src/config").load();
 const { createStore } = require("./src/store");
 const { createApp } = require("./src/app");

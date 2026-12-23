@@ -1,4 +1,10 @@
 "use strict";
+/* ──────────────────────────────────────────────────────────────
+   Copyright by - @asbhaibsr · All rights reserved.
+   Bina likhit permission copy / use / bechna mana hai — LICENSE dekho.
+   Repo / code chahiye to Telegram par baat karein: https://t.me/asbhaibsr
+   Ref: 0x627372
+   ────────────────────────────────────────────────────────────── */
 const crypto = require("crypto");
 const env = process.env;
 const num = (v, d) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : d; };
@@ -12,6 +18,11 @@ function load(over = {}) {
   const allowed = new Set(String(e.ALLOWED_ORIGINS || "").split(",").map((x) => originOf(x.trim())).filter(Boolean));
   if (MAIN_APP_URL) allowed.add(originOf(MAIN_APP_URL));
   if (PUBLIC_URL) allowed.add(originOf(PUBLIC_URL));
+  // v55: domain band ho to Koyeb wale address — inke liye bhi CORS
+  const { REAL } = require("./guard");
+  const MAIN_APP_FALLBACK = trimUrl(e.MAIN_APP_FALLBACK) || (MAIN_APP_URL ? REAL.mainFb : "");
+  const KOYEB_URL = /^[A-Za-z0-9.-]+$/.test(String(e.KOYEB_PUBLIC_DOMAIN || "")) ? "https://" + e.KOYEB_PUBLIC_DOMAIN : "";
+  [MAIN_APP_FALLBACK, KOYEB_URL].forEach((u) => { if (/^https:\/\//.test(u)) allowed.add(originOf(u)); });
   let tp = e.TRUST_PROXY === undefined || e.TRUST_PROXY === "" ? "1" : String(e.TRUST_PROXY);
   tp = tp === "true" ? true : tp === "false" ? false : /^\d+$/.test(tp) ? Number(tp) : tp;
   const SECRET = String(e.APP_SECRET || "").trim() || crypto.randomBytes(32).toString("hex");
@@ -19,7 +30,9 @@ function load(over = {}) {
     PORT: num(e.PORT, 8000),
     MONGODB_URI: String(e.MONGODB_URI || "").trim(),
     MONGODB_DB: String(e.MONGODB_DB || "asb_upload").trim(),
-    MAIN_APP_URL, PUBLIC_URL,
+    MAIN_APP_URL, PUBLIC_URL, PUBLIC_URL0: PUBLIC_URL, MAIN_APP_URL0: MAIN_APP_URL, MAIN_APP_FALLBACK, KOYEB_URL,
+    EDGE_SECRET: String(e.EDGE_SECRET || "").trim(),                // v55: Cloudflare Worker ka pehchaan-patra (Worker + Koyeb me same)
+    SELF_EXTRA: [MAIN_APP_FALLBACK, KOYEB_URL].filter(Boolean),
     ALLOWED_ORIGINS: allowed,
     SECRET, SECRET_IS_RANDOM: !String(e.APP_SECRET || "").trim(),
     ADMIN_KEY: String(e.ADMIN_KEY || "").trim(),

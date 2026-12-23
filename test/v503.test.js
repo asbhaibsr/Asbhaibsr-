@@ -1,4 +1,9 @@
 "use strict";
+/* ──────────────────────────────────────────────────────────────
+   Copyright by - @asbhaibsr · All rights reserved.
+   Bina likhit permission copy / use / bechna mana hai — LICENSE dekho.
+   Repo / code chahiye to Telegram par baat karein: https://t.me/asbhaibsr
+   ────────────────────────────────────────────────────────────── */
 // v50.3: ASB Links Telegram bot (nakli Telegram), kai page wala visitor flow, /sw.js, API settings
 const test = require("node:test");
 const assert = require("node:assert/strict");

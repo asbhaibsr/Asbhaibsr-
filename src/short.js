@@ -1,4 +1,9 @@
 "use strict";
+/* ──────────────────────────────────────────────────────────────
+   Copyright by - @asbhaibsr · All rights reserved.
+   Bina likhit permission copy / use / bechna mana hai — LICENSE dekho.
+   Repo / code chahiye to Telegram par baat karein: https://t.me/asbhaibsr
+   ────────────────────────────────────────────────────────────── */
 /* v50 · 🔗 ASB Links — link shortener.
    - Koi bhi user (account se) link banata hai: website se ya API se (movies bot: /api?api=KEY&url=...)
    - Link kholne wala: page (ads + upload site ki cheezein) -> captcha code -> thoda intezaar -> asli link
@@ -62,7 +67,7 @@ function mount(app, store, cfg, h) {
   let API_USE = null;
   let LX = null;                 // v51: linkx (stats, blocklist, password) — app.js jodta hai
   const selfHosts = new Set();
-  [cfg.PUBLIC_URL, cfg.MAIN_APP_URL].forEach((u) => { try { if (u) selfHosts.add(new URL(u).hostname.toLowerCase().replace(/^www\./, "")); } catch (e) {} });
+  [cfg.PUBLIC_URL, cfg.MAIN_APP_URL].concat(cfg.SELF_EXTRA || []).forEach((u) => { try { if (u) selfHosts.add(new URL(u).hostname.toLowerCase().replace(/^www\./, "")); } catch (e) {} });
   const baseOf = (req) => {
     if (cfg.PUBLIC_URL) return cfg.PUBLIC_URL;
     const host = String(req.get("x-forwarded-host") || req.get("host") || "").split(",")[0].trim().replace(/[^a-zA-Z0-9.:-]/g, "");

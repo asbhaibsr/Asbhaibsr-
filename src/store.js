@@ -1,4 +1,9 @@
 "use strict";
+/* ──────────────────────────────────────────────────────────────
+   Copyright by - @asbhaibsr · All rights reserved.
+   Bina likhit permission copy / use / bechna mana hai — LICENSE dekho.
+   Repo / code chahiye to Telegram par baat karein: https://t.me/asbhaibsr
+   ────────────────────────────────────────────────────────────── */
 /* Two stores with the same async API:
    - MongoStore  (production, MONGODB_URI set)
    - MemoryStore (local dev / tests; data is lost on restart)

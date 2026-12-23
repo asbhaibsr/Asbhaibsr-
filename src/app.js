@@ -1,4 +1,10 @@
 "use strict";
+/* ──────────────────────────────────────────────────────────────
+   Copyright by - @asbhaibsr · All rights reserved.
+   Bina likhit permission copy / use / bechna mana hai — LICENSE dekho.
+   Repo / code chahiye to Telegram par baat karein: https://t.me/asbhaibsr
+   Ref: 0x62686169
+   ────────────────────────────────────────────────────────────── */
 const express = require("express");
 const helmet = require("helmet");
 const path = require("path");
@@ -25,9 +31,17 @@ function createApp(store, cfg) {
     } },
   }));
 
+  // v55: copyright jaanch — copy wali jagah par log asli ASB Links par (Asad ki apni jagah par kabhi nahi)
+  const GUARD = require("./guard"), LIC = { ok: cfg.FORCE_COPY ? false : GUARD.licenseOk() };
+  if (!LIC.ok) console.error("⛔ Copyright notice hataya / badla gaya — copy wali jagah par log asli ASB Links par bheje jaayenge.");
+  app.use(GUARD.middleware(LIC));
+  app.locals.lic = LIC;
+  app.get("/api/whoami", (req, res) => { res.set("Cache-Control", "no-store"); res.json({ asb: "links", k: S.hash("asb-who").slice(0, 16) }); });
   app.use(require("compression")({ threshold: 1024 }));          // v52: chhote page = tez + kam data (1 lakh users)
   // v54: asli visitor IP — Koyeb ka aakhri (pakka) hop, Cloudflare Worker se aaya ho to uske pehle wala (security.pickIp)
-  const ipOf = (req) => pickIp(req.get("x-forwarded-for"), req.socket.remoteAddress);
+  const EDGE_H = cfg.EDGE_SECRET ? crypto.createHash("sha256").update(cfg.EDGE_SECRET).digest() : null;
+  const edgeOk = (req) => !EDGE_H || crypto.timingSafeEqual(crypto.createHash("sha256").update(String(req.get("x-asb-edge") || "")).digest(), EDGE_H);
+  const ipOf = (req) => pickIp(req.get("x-forwarded-for"), req.socket.remoteAddress, edgeOk(req));
   const ipHash = (req) => S.hash(ipOf(req));
   const ownerHashOf = (req) => { const o = String(req.get("x-owner-id") || ""); return OWNER_RE.test(o) ? S.hash("own|" + o) : ""; };
   const money = (views) => Math.round((views || 0) * cfg.PAYOUT_PER_VIEW_USD * 1e6) / 1e6;
@@ -281,8 +295,16 @@ function createApp(store, cfg) {
   const API1 = require("./apiv1").mount(app, store, cfg, { short: SH, lx: LX, money: ACC.money });   // v51: API v1
   SH.setApiUse(API1.use);
   const ADV = require("./adv").mount(app, store, cfg, { S, jsonBody, ipOf, need: ACC.need, isAdmin: ACC.isAdmin, money: ACC.money, okUrl: SH.okUrl });   // v50.4: advertiser
-  LB = require("./tgbot").mount(app, store, cfg, { S, jsonBody, acc: ACC, short: SH, touch, notify: NT, adminUrl: ADM.adminUrl, hub: HUB, adminx: AXN, lx: LX, adm: ADM, isAdmin: ACC.isAdmin });   // v51: ASB Links bot(s)
+  LB = require("./tgbot").mount(app, store, cfg, { S, jsonBody, acc: ACC, short: SH, touch, notify: NT, adminUrl: ADM.adminUrl, hub: HUB, adminx: AXN, lx: LX, adm: ADM, isAdmin: ACC.isAdmin, lic: LIC });   // v51: ASB Links bot(s)
   require("./miniapp").mount(app, store, cfg, { S, jsonBody, ipOf, acc: ACC, lb: LB, notify: NT });   // v53: Mini App login (main app ka pass)
+  // v55: domain band -> Koyeb address (testing me band)
+  if (!cfg.NO_PURGE) require("./domain").start(cfg, { key: S.hash("asb-who").slice(0, 16), rehook: () => LB.rehook(), say: (t) => NT.send(t) });
+  // v55: neeche ASB parivaar ke link (domain band ho to Koyeb wale)
+  app.get("/api/family", (req, res) => {
+    const G = require("./guard").REAL, st = LB && LB.status ? LB.status() : null, base = cfg.PUBLIC_URL || (req.protocol + "://" + req.get("host"));
+    res.set("Cache-Control", "public, max-age=300");
+    res.json({ ok: true, main: cfg.MAIN_APP_URL || G.main, app: "https://t.me/" + (cfg.MAIN_BOT_USERNAME || "ASBFreeCodesBot"), links: base, lbot: st && st.username ? "https://t.me/" + st.username : "" });
+  });
   app.locals.linksBot = LB; app.locals.hub = HUB; app.locals.adminx = AXN;
   { const f1 = app.locals.shortFlush; app.locals.shortFlush = () => Promise.all([f1 && f1(), ADV.flush(), LX.flush(), API1.flush()]); }
   // v15: har 6 ghante: 21 din se na khule accounts / links saaf (MongoDB chhota rahe)

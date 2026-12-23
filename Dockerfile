@@ -1,3 +1,6 @@
+# Copyright by - @asbhaibsr · All rights reserved.
+# Bina likhit permission copy / use / bechna mana hai — LICENSE dekho.
+# Repo / code chahiye to Telegram par baat karein: https://t.me/asbhaibsr
 FROM node:20-alpine
 ENV NODE_ENV=production
 WORKDIR /app

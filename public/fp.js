@@ -1,3 +1,8 @@
+/* ──────────────────────────────────────────────────────────────
+   Copyright by - @asbhaibsr · All rights reserved.
+   Bina likhit permission copy / use / bechna mana hai — LICENSE dekho.
+   Repo / code chahiye to Telegram par baat karein: https://t.me/asbhaibsr
+   ────────────────────────────────────────────────────────────── */
 /* ASB Links · Full Page Script (v50.4) — apni website par lagao, saare bahar wale link apne aap ASB Links short link ban jaate hain.
    Lagane ka tareeka:
    <script>var asbLinks = { api: "AAPKI_API_KEY", domains: ["file-site.com", "aapki-site.com"] };</script>

@@ -181,7 +181,7 @@ function mount(app, store, cfg, h) {
   const QRC = new Map();
   app.get("/api/qr", limiter({ windowMs: 60e3, max: 60, key: (r) => "qr|" + ipOf(r) }), async (req, res) => {
     const u = String(req.query.u || "");
-    const ok = (cfg.SHORT_DOMAINS || []).concat(cfg.PUBLIC_URL ? [cfg.PUBLIC_URL] : []).some((b) => u.startsWith(String(b).replace(/\/$/, "") + "/")) || /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(u);
+    const ok = (cfg.SHORT_DOMAINS || []).concat([cfg.PUBLIC_URL, cfg.PUBLIC_URL0].filter(Boolean)).some((b) => u.startsWith(String(b).replace(/\/$/, "") + "/")) || /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(u);
     if (!ok || u.length > 200) return res.status(400).type("text/plain").send("bad");
     let svg = QRC.get(u);
     if (!svg) { svg = await require("qrcode").toString(u, { type: "svg", margin: 1, color: { dark: "#100D20", light: "#ffffff" } }); if (QRC.size > 2000) QRC.clear(); QRC.set(u, svg); }

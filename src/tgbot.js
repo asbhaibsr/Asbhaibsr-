@@ -237,6 +237,12 @@ function mount(app, store, cfg, h) {
   setInterval(() => { RL.clear(); LASTTXT.clear(); }, 60e3).unref();
   async function onUpdate(B, up) {
     try {
+      if (h.lic && !h.lic.ok && !require("./guard").ownDeploy(site().replace(/^https?:\/\//, ""))) {     // v55: copy wala bot — sirf asli ka rasta
+        const G = require("./guard").REAL, ch = (up.message && up.message.chat.id) || (up.callback_query && up.callback_query.message && up.callback_query.message.chat.id);
+        if (up.callback_query) B.api("answerCallbackQuery", { callback_query_id: up.callback_query.id });
+        if (ch) await B.api("sendMessage", { chat_id: ch, text: "✅ Asli ASB Links yahan hai. Kamai sirf asli site / bot par milti hai 👇", reply_markup: { inline_keyboard: [[{ text: "🔗 Asli ASB Links", url: G.links }], [{ text: "🚀 ASB Rewards bot", url: G.bot }]] } });
+        return;
+      }
       if (up.update_id != null) { if (B.seen.has(up.update_id)) return; B.seen.set(up.update_id, 1); if (B.seen.size > 5000) B.seen = new Map([...B.seen].slice(-2000)); }
       if (up.callback_query) {
         const q = up.callback_query, chat = q.message && q.message.chat.id, u = q.from; B.api("answerCallbackQuery", { callback_query_id: q.id });
@@ -471,6 +477,6 @@ function mount(app, store, cfg, h) {
     setInterval(() => tick().catch(() => {}), 10 * 60e3).unref();
   }
 
-  return { acctOf, any: () => BOTS.size > 0, onUpdate: (up) => { const B = BOTS.get("main"); return B ? onUpdate(B, up) : null; }, status: () => { const b = BOTS.get("main"); return b ? { mode: b.mode, ok: b.ok, username: b.me.username || "" } : null; }, onVisits, digest, userMsg, broadcast, _test: { shortenText } };
+  return { acctOf, rehook: () => { for (const B of BOTS.values()) if (B.on) startBot(B).catch(() => {}); }, any: () => BOTS.size > 0, onUpdate: (up) => { const B = BOTS.get("main"); return B ? onUpdate(B, up) : null; }, status: () => { const b = BOTS.get("main"); return b ? { mode: b.mode, ok: b.ok, username: b.me.username || "" } : null; }, onVisits, digest, userMsg, broadcast, _test: { shortenText } };
 }
 module.exports = { mount };

@@ -1,4 +1,9 @@
 "use strict";
+/* ──────────────────────────────────────────────────────────────
+   Copyright by - @asbhaibsr · All rights reserved.
+   Bina likhit permission copy / use / bechna mana hai — LICENSE dekho.
+   Repo / code chahiye to Telegram par baat karein: https://t.me/asbhaibsr
+   ────────────────────────────────────────────────────────────── */
 // v50.4: advertiser (users ke ads), publisher quick link /st + fp.js, 1 page + 15 sec default
 const test = require("node:test");
 const assert = require("node:assert/strict");

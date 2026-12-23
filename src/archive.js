@@ -1,4 +1,9 @@
 "use strict";
+/* ──────────────────────────────────────────────────────────────
+   Copyright by - @asbhaibsr · All rights reserved.
+   Bina likhit permission copy / use / bechna mana hai — LICENSE dekho.
+   Repo / code chahiye to Telegram par baat karein: https://t.me/asbhaibsr
+   ────────────────────────────────────────────────────────────── */
 /* v50.1 · 📦 MongoDB bharne se pehle purane short links Telegram log channel me (file) — DB kabhi full na ho.
    - Har 30 min DB ka size dekho. ARCHIVE_AT_MB (400 MB) se upar: sabse kam khule (purane) links ki .jsonl.gz file
      Telegram channel me bhejo -> file pahunch gayi to hi DB se hatao. Kamai account me pehle se (account.sv) — kuch nahi kat-ta.

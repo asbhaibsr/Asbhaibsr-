@@ -197,6 +197,12 @@ Copyright by - @asbhaibsr
 
 **Bot:** kai bot (admin panel → Bots, token DB me encrypted), webhook / health / rate limit / retry / duplicate rok. User: /account /balance /stats /links /toplinks /history /withdraw /setpay /referral /api /support (photo bhi) /ticket /language /settings /website /privacy /login /link CODE /disconnect /help. Khabar: naya referral, milestone (100 / 1000 / 10000 / 1 lakh), roz raat 9 baje ka hisaab, Sunday report, withdraw status, login alert, broadcast. Admin (ADMIN_TG_ID + staff): /admin /sstats /users /user /search /ban /unban /alinks /link /disable /enable /withdrawals /approve /paid /reject /adjust /broadcast /tickets /reply /close /maintenance /logs /health /backup /staff /bots — zaroori kaam par "Haan" button.
 
+## v55 — LICENSE, copy pakdo, domain fallback, ASB parivaar
+- LICENSE (All rights reserved) + har code file par "Copyright by - @asbhaibsr". Startup jaanch (src/guard.js): notice / naam badla = site aur bot chalte hain par har user asli ASB Links par. Asad ke apne address par kabhi nahi. ASB_LICENSE_CODE se band.
+- Domain band (src/domain.js): 30 min baad PUBLIC_URL -> Koyeb (KOYEB_PUBLIC_DOMAIN), bot webhook bhi; MAIN_APP_URL -> MAIN_APP_FALLBACK. Wapas aaye to wapas.
+- EDGE_SECRET: Cloudflare Worker ka secret header (x-asb-edge) — tabhi Worker wala visitor IP maana jaata hai.
+- /api/family + public/fam.js: neeche ASB parivaar ke link.
+
 ## v54 — asli IP + security
 - Visitor IP: X-Forwarded-For ka aakhri hop (Koyeb ka pakka), Cloudflare Worker ho to uske pehle wala (src/security.js pickIp). Naqli header se rate limit / click limit nahi bachti. TRUST_PROXY ab IP ke liye nahi chahiye.
 - Bot webhook ka secret timing-safe check.

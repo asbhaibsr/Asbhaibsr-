@@ -1,4 +1,9 @@
 "use strict";
+/* ──────────────────────────────────────────────────────────────
+   Copyright by - @asbhaibsr · All rights reserved.
+   Bina likhit permission copy / use / bechna mana hai — LICENSE dekho.
+   Repo / code chahiye to Telegram par baat karein: https://t.me/asbhaibsr
+   ────────────────────────────────────────────────────────────── */
 /* v50.4 · 📢 Advertiser — ASB Links ka koi bhi user apna ad visitor page par chala sakta hai.
    Paisa apne ASB Links balance se (ADV_CPM_USD per 1000 views). Har ad pehle admin approve karta hai (scam / 18+ na chale).
    Admin bina paise wala ad bhi bana sakta hai (jisne aapko seedha UPI diya ho). Views/clicks memory me jodkar har 10 sec DB me. */

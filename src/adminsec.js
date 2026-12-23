@@ -1,4 +1,9 @@
 "use strict";
+/* ──────────────────────────────────────────────────────────────
+   Copyright by - @asbhaibsr · All rights reserved.
+   Bina likhit permission copy / use / bechna mana hai — LICENSE dekho.
+   Repo / code chahiye to Telegram par baat karein: https://t.me/asbhaibsr
+   ────────────────────────────────────────────────────────────── */
 /* v50.4 · 🔐 Admin panel ka pakka taala
    - Panel ka address chhupa: /cp-<lamba code> (ADMIN_KEY se banta hai, ya ADMIN_PATH). /admin.html ab 404.
    - Login: ADMIN_KEY + (ADMIN_TG_ID ho to) Telegram par 6 ank ka code. Phir 8 ghante ka session (browser se juda).

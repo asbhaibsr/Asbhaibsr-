@@ -1,4 +1,9 @@
 "use strict";
+/* ──────────────────────────────────────────────────────────────
+   Copyright by - @asbhaibsr · All rights reserved.
+   Bina likhit permission copy / use / bechna mana hai — LICENSE dekho.
+   Repo / code chahiye to Telegram par baat karein: https://t.me/asbhaibsr
+   ────────────────────────────────────────────────────────────── */
 /* v50.4 · Asad ko Telegram par khabar: naya user, withdraw request, admin login code.
    Kahan: ADMIN_TG_ID (Asad ka apna Telegram id) — na ho to TG_LOG_CHANNEL. Token: ASB Links bot ka.
    Kai khabar ek saath aayein to 3 sec me ek message (Telegram limit na toote). */
