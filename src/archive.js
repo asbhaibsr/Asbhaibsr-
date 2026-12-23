@@ -11,7 +11,7 @@ const { newId } = require("./security");
 
 const MB = 1048576;
 function bloomNew(n) { const m = Math.max(4096, Math.ceil(-(n * Math.log(0.01)) / (Math.LN2 * Math.LN2))); return { m, k: 7, b: Buffer.alloc(Math.ceil(m / 8)) }; }
-function bIdx(code, m, k) { const h = crypto.createHash("sha256").update(String(code)).digest(); const a = h.readUInt32BE(0), b = h.readUInt32BE(4) | 1; const o = []; for (let i = 0; i < k; i++) o.push((a + i * b) % m); return o; }
+function bIdx(code, m, k) { const h = crypto.createHash("sha256").update(String(code)).digest(); const a = h.readUInt32BE(0), b = (h.readUInt32BE(4) | 1) >>> 0; const o = []; for (let i = 0; i < k; i++) o.push((a + i * b) % m); return o; }
 function bloomAdd(bl, code) { for (const i of bIdx(code, bl.m, bl.k)) bl.b[i >> 3] |= 1 << (i & 7); }
 function bloomHas(bl, code) { for (const i of bIdx(code, bl.m, bl.k)) if (!(bl.b[i >> 3] & (1 << (i & 7)))) return false; return true; }
 const KEEP = ["_id", "kind", "acct", "title", "link", "lh", "createdAt", "views", "clicks", "sus", "lastHit", "via", "list", "hidden", "reports", "creatorIpHash"];

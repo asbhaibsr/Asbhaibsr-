@@ -139,3 +139,11 @@ test("archive: DB bhara -> purane links Telegram file me, DB se hate, kholne par
     void AR;
   } finally { server.close(); }
 });
+
+test("bloom: har daala code mile, nakli kam", () => {
+  const { bloomNew, bloomAdd, bloomHas } = require("../src/archive"); const { newId } = require("../src/security");
+  const codes = Array.from({ length: 2000 }, () => newId(6)); const b = bloomNew(codes.length); codes.forEach((c) => bloomAdd(b, c));
+  assert.ok(codes.every((c) => bloomHas(b, c)));
+  let fp = 0; for (let i = 0; i < 2000; i++) if (bloomHas(b, "x" + newId(6))) fp++;
+  assert.ok(fp < 80, "false positive " + fp);
+});
