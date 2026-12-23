@@ -431,3 +431,6 @@ body{font-size:1rem;line-height:1.55}
 .gbtn{justify-content:center;gap:8px;text-decoration:none}.gbtn .gic{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#fff;color:#4285f4;font:900 14px/1 Arial,sans-serif}
 /* v59: Google sabse upar */
 .gtop{margin:14px 0 6px}.gtop .gsi{display:flex;justify-content:center;min-height:44px}.emtog{margin-top:6px}
+
+/* v61: Google button kabhi card se bada na ho */
+.gtop .gsi{overflow:hidden;max-width:100%}.gtop .gsi svg{max-width:24px;max-height:24px}.gtop .gsi iframe{max-width:100%}
