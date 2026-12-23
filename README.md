@@ -197,6 +197,10 @@ Copyright by - @asbhaibsr
 
 **Bot:** kai bot (admin panel → Bots, token DB me encrypted), webhook / health / rate limit / retry / duplicate rok. User: /account /balance /stats /links /toplinks /history /withdraw /setpay /referral /api /support (photo bhi) /ticket /language /settings /website /privacy /login /link CODE /disconnect /help. Khabar: naya referral, milestone (100 / 1000 / 10000 / 1 lakh), roz raat 9 baje ka hisaab, Sunday report, withdraw status, login alert, broadcast. Admin (ADMIN_TG_ID + staff): /admin /sstats /users /user /search /ban /unban /alinks /link /disable /enable /withdrawals /approve /paid /reject /adjust /broadcast /tickets /reply /close /maintenance /logs /health /backup /staff /bots — zaroori kaam par "Haan" button.
 
+## v54 — asli IP + security
+- Visitor IP: X-Forwarded-For ka aakhri hop (Koyeb ka pakka), Cloudflare Worker ho to uske pehle wala (src/security.js pickIp). Naqli header se rate limit / click limit nahi bachti. TRUST_PROXY ab IP ke liye nahi chahiye.
+- Bot webhook ka secret timing-safe check.
+
 ## v53 — ASB Rewards Mini App / website me ASB Links + bot ka About apne aap
 - Bot deploy hote hi apni commands list, About (short description) aur Description khud set karta hai — BotFather me kuch nahi karna.
 - Mini App / main website (MAIN_APP_URL) ke user `/api/auth/mainpass` se login hote hain: main app 2 minute ka ek-baar wala pass deta hai, yeh server use MAIN_APP_URL/api/links/check se puchhta hai. Telegram user = wahi account jo ASB Links bot me hai (Telegram id se). Token 12 ghante.

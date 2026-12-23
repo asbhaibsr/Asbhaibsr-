@@ -357,7 +357,8 @@ function mount(app, store, cfg, h) {
   /* ================= webhook / polling + start ================= */
   app.post(/^\/tg\/[a-f0-9]{24}$/, jsonBody, (req, res) => {
     const B = [...BOTS.values()].find((b) => b.hookPath === req.path);
-    if (!B || req.get("x-telegram-bot-api-secret-token") !== B.secret) return res.status(401).end();
+    const sec = Buffer.from(String(req.get("x-telegram-bot-api-secret-token") || "")), want = Buffer.from(String((B && B.secret) || "-"));
+    if (!B || sec.length !== want.length || !crypto.timingSafeEqual(sec, want)) return res.status(401).end();   // v54: timing-safe
     res.json({ ok: true }); if (B.on) onUpdate(B, req.body || {});
   });
   // v53: BotFather me kuch karna nahi — bot khud apni commands list, About aur Description set karta hai

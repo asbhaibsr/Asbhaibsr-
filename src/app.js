@@ -3,7 +3,7 @@ const express = require("express");
 const helmet = require("helmet");
 const path = require("path");
 const crypto = require("crypto");
-const { makeSigner, newId, limiter, sniffImage } = require("./security");
+const { makeSigner, newId, limiter, sniffImage, pickIp } = require("./security");
 const { DAY } = require("./store");
 
 const ID_RE = /^[A-Za-z0-9_-]{8,32}$/;
@@ -26,15 +26,8 @@ function createApp(store, cfg) {
   }));
 
   app.use(require("compression")({ threshold: 1024 }));          // v52: chhote page = tez + kam data (1 lakh users)
-  // v15: asli visitor IP — Cloudflare worker X-Forwarded-For me sirf visitor ka IP likhta hai, to sabse pehla wala lo
-  //      (TRUST_PROXY ki ginti par depend nahi; galat proxy ginti se sabka ek hi IP dikh raha tha)
-  const IP_RE = /^(?:\d{1,3}(?:\.\d{1,3}){3}|[0-9a-f:]{2,45})$/i;
-  const ipOf = (req) => {
-    const cf = String(req.get("cf-connecting-ip") || "").trim();
-    const first = String(req.get("x-forwarded-for") || "").split(",")[0].trim();
-    const v = IP_RE.test(first) ? first : (IP_RE.test(cf) ? cf : "");
-    return v || String(req.ip || req.socket.remoteAddress || "0");
-  };
+  // v54: asli visitor IP — Koyeb ka aakhri (pakka) hop, Cloudflare Worker se aaya ho to uske pehle wala (security.pickIp)
+  const ipOf = (req) => pickIp(req.get("x-forwarded-for"), req.socket.remoteAddress);
   const ipHash = (req) => S.hash(ipOf(req));
   const ownerHashOf = (req) => { const o = String(req.get("x-owner-id") || ""); return OWNER_RE.test(o) ? S.hash("own|" + o) : ""; };
   const money = (views) => Math.round((views || 0) * cfg.PAYOUT_PER_VIEW_USD * 1e6) / 1e6;
