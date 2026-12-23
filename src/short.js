@@ -13,7 +13,7 @@ const { newId, limiter } = require("./security");
 const archive = require("./archive");
 
 const CODE_RE = /^[A-Za-z0-9_-]{6,32}$/;
-const RESERVED = new Set(["api", "health", "img", "admin", "terms", "go", "app", "style", "favicon", "index", "login", "signup", "dash", "links", "create"]);
+const RESERVED = new Set(["api", "health", "img", "admin", "terms", "go", "app", "style", "favicon", "index", "login", "signup", "dash", "links", "create", "privacy", "disclaimer", "help", "contact", "report", "about", "blog", "pages", "status", "support", "register", "dashboard"]);
 const CAP_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const DAY = 86400000;
 const BOT_UA = /bot|crawl|spider|slurp|curl|wget|python|httpclient|okhttp|java\/|go-http|headless|phantom|puppeteer|playwright|selenium|preview|facebookexternalhit|whatsapp|telegram/i;
@@ -59,6 +59,8 @@ function mount(app, store, cfg, h) {
   const ipHash = (req) => S.hash(ipOf(req));
   const dayKey = (ms) => new Date(ms + cfg.TZ_OFFSET_MIN * 60000).toISOString().slice(0, 10);
   const WAIT = cfg.SHORT_WAIT_SECONDS;
+  let API_USE = null;
+  let LX = null;                 // v51: linkx (stats, blocklist, password) — app.js jodta hai
   const selfHosts = new Set();
   [cfg.PUBLIC_URL, cfg.MAIN_APP_URL].forEach((u) => { try { if (u) selfHosts.add(new URL(u).hostname.toLowerCase().replace(/^www\./, "")); } catch (e) {} });
   const baseOf = (req) => {
@@ -76,7 +78,7 @@ function mount(app, store, cfg, h) {
     if (c && now - c.at < (c.v ? 60e3 : 20e3) && !(c.v && c.v.exp && c.v.exp < now)) return c.v;
     let p = await store.getPost(code);
     if (!p && await AR.restore(code)) p = await store.getPost(code);  // v50.1: Telegram archive me ho to wapas laao
-    let v = p && p.kind === "short" ? { _id: p._id, acct: p.acct, link: p.link, title: p.title || "", hidden: !!p.hidden, creatorIpHash: p.creatorIpHash || "", db: p._db || 0, exp: p.expAt ? +new Date(p.expAt) : 0 } : null;
+    let v = p && p.kind === "short" ? { _id: p._id, acct: p.acct, link: p.link, title: p.title || "", hidden: !!p.hidden, creatorIpHash: p.creatorIpHash || "", db: p._db || 0, exp: p.expAt ? +new Date(p.expAt) : 0, off: !!p.off, pwh: p.pwh || "" } : null;
     if (v && v.exp && v.exp < now) v = null;          // v50.4: bina login wala link 1 ghante baad band
     if (LC.size > 20000) LC.clear();
     LC.set(code, { at: now, v }); return v;
@@ -206,6 +208,8 @@ function mount(app, store, cfg, h) {
   async function createLink(acct, b, req) {
     const url = okUrl(String(b.url || ""), selfHosts, cfg.SHORT_BLOCK_DOMAINS);
     if (!url) return { error: "bad_url" };
+    const chk = LX ? await LX.checkUrl(url) : {};                 // v51: blocklist, IP wale link, Safe Browsing
+    if (chk.block) return { error: chk.block };
     const lh = lhOf(url);
     const alias = String(b.alias || "").trim();
     if (alias && (!CODE_RE.test(alias) || RESERVED.has(alias.toLowerCase()))) return { error: "bad_alias" };
@@ -221,7 +225,7 @@ function mount(app, store, cfg, h) {
       try {
         // v50.1: chhota document (1 lakh link ≈ 30 MB) — khaali / false wale field likhte hi nahi
         const doc = { _id: code, kind: "short", acct, link: url, lh, createdAt: now, views: 0, clicks: 0 };
-        if (title) doc.title = title; if (!b.api) doc.creatorIpHash = ipHash(req); if (b.list && title) doc.list = true; if (b.via || b.api) doc.via = b.via || "api";
+        if (title) doc.title = title; if (!b.api) doc.creatorIpHash = ipHash(req); if (b.list && title) doc.list = true; if (b.via || b.api) doc.via = b.via || "api"; if (chk.flag) doc.flag = true;
         await store.createPost(doc);
         dc.n++; dropLink(code); return { code };
       } catch (e) { if (e && e.code === 11000) { if (alias) return { error: "alias_taken" }; continue; } throw e; }
@@ -259,27 +263,33 @@ function mount(app, store, cfg, h) {
     } catch (e) { console.error("quick", e); res.status(500).json({ ok: false, error: "server" }); }
   });
 
-  // 🔑 API key (movies bot / doosre bot ke liye)
+  // 🔑 API key (movies bot / doosre bot ke liye) — v51: DB me sirf hash (sha256) + aakhri 4 akshar. Poori key sirf banate waqt ek baar dikhti hai.
   const newKey = () => crypto.randomBytes(20).toString("hex");
+  const keyH = (k) => crypto.createHash("sha256").update("ak|" + k).digest("hex");
   const KC = new Map();
+  const keyInfo = (a) => ({ has: !!(a.apiKeyH || a.apiKey), last4: a.apiKey4 || (a.apiKey ? a.apiKey.slice(-4) : ""), at: a.apiKeyAt || 0 });
+  async function setNewKey(a) { const k = newKey(); KC.clear(); await store.updateAccount(a._id, { apiKeyH: keyH(k), apiKey4: k.slice(-4), apiKeyAt: Date.now(), apiKey: null }); return k; }
   app.get("/api/me/apikey", async (req, res) => {
     const a = await need(req, res); if (!a) return;
-    let k = a.apiKey; if (!k) { k = newKey(); await store.updateAccount(a._id, { apiKey: k }); }
     const dc = await dayCount(a._id), c = a.apiCfg || {};
-    res.json({ ok: true, key: k, base: baseOf(req), wait: TW, short1000Usd: cfg.SHORT_PER_1000_USD, daily: cfg.SHORT_API_DAILY, today: dc.n,
-      cfg: { on: c.on !== false, list: !!c.list }, botTg: !!a.tg });
+    const use = store.col ? await store.col("api_usage").find({ acct: a._id }, { sort: { day: -1 }, limit: 14 }) : [];
+    res.json({ ok: true, ...keyInfo(a), base: baseFor(a) || baseOf(req), wait: TW, short1000Usd: cfg.SHORT_PER_1000_USD, daily: cfg.SHORT_API_DAILY, today: dc.n,
+      cfg: { on: c.on !== false, list: !!c.list, read: c.read !== false }, botTg: !!a.tg, usage: use.map((u) => ({ day: u.day, calls: u.calls || 0, err: u.err || 0 })) });
   });
-  // v50.3: API settings page — API on/off, naye API link "Sabke links" list me jaayein ya nahi
+  // v50.3: API settings page — API on/off, naye API link "Sabke links" list me jaayein ya nahi · v51: read scope
   app.post("/api/me/apicfg", rlMk, jsonBody, async (req, res) => {
     const a = await need(req, res); if (!a) return;
-    const b = req.body || {}, c = { on: b.on !== false, list: b.list === true };
-    await store.updateAccount(a._id, { apiCfg: c }); if (a.apiKey) KC.delete(a.apiKey);
+    const b = req.body || {}, c = { on: b.on !== false, list: b.list === true, read: b.read !== false };
+    await store.updateAccount(a._id, { apiCfg: c }); KC.clear();
     res.json({ ok: true, cfg: c });
   });
   app.post("/api/me/apikey/new", rlMk, async (req, res) => {
     const a = await need(req, res); if (!a) return;
-    const k = newKey(); if (a.apiKey) KC.delete(a.apiKey); await store.updateAccount(a._id, { apiKey: k });
-    res.json({ ok: true, key: k });
+    res.json({ ok: true, key: await setNewKey(a), once: true });
+  });
+  app.post("/api/me/apikey/revoke", rlMk, async (req, res) => {
+    const a = await need(req, res); if (!a) return;
+    KC.clear(); await store.updateAccount(a._id, { apiKeyH: null, apiKey4: null, apiKey: null }); res.json({ ok: true });
   });
 
   // 🤖 public API — GPLinks / Shareus jaisa format (movies bot me SHORTLINK_URL + SHORTLINK_API daalte hi chal jata hai)
@@ -288,7 +298,9 @@ function mount(app, store, cfg, h) {
   async function apiAcct(key) {
     if (!/^[a-f0-9]{40}$/.test(key)) return null;
     const c = KC.get(key), now = Date.now(); if (c && now - c.at < 120e3) return c.a;
-    const a = await store.getAccountByApiKey(key); if (KC.size > 5000) KC.clear(); KC.set(key, { at: now, a: a || null }); return a || null;
+    let a = await store.getAccountByApiKey(keyH(key), key);
+    if (a && a.apiKey === key) { await store.updateAccount(a._id, { apiKeyH: keyH(key), apiKey4: key.slice(-4), apiKey: null }); }     // purani (bina hash) key -> hash
+    if (KC.size > 5000) KC.clear(); KC.set(key, { at: now, a: a || null }); return a || null;
   }
   app.get("/api", rlApi, async (req, res) => {
     const text = String(req.query.format || "").toLowerCase() === "text";
@@ -303,6 +315,7 @@ function mount(app, store, cfg, h) {
       touch(a._id, "");
       const lq = String(req.query.list == null ? "" : req.query.list);
       const r = await createLink(a._id, { url: req.query.url, alias: req.query.alias, title: req.query.title, list: lq ? lq === "1" : !!ac.list, api: true }, req);
+      if (API_USE) API_USE(a._id, !r.error);
       if (r.error) return fail(r.error === "storage_full" ? 503 : 400, { bad_url: "Invalid URL", bad_alias: "Invalid alias", alias_taken: "Alias already taken", daily_limit: "Daily limit reached", storage_full: "Server busy, try later" }[r.error] || "Error");
       const short = baseOf(req) + "/" + r.code;
       if (text) return res.type("text/plain").send(short);
@@ -337,9 +350,15 @@ function mount(app, store, cfg, h) {
     try {
       const code = String(req.params.code), L = await getLink(code);
       if (!L) return res.status(404).json({ ok: false, error: "not_found" });
-      if (L.hidden) return res.status(410).json({ ok: false, error: "blocked" });
-      if (!req.query.again) hit(L).clicks++;
-      res.json({ ok: true, title: L.title, wait: TW, ...capPack(code, ipHash(req)) });
+      if (L.hidden || (LX && await LX.visitBlocked(L.link))) return res.status(410).json({ ok: false, error: "blocked" });
+      if (L.off) return res.status(410).json({ ok: false, error: "disabled" });
+      if (L.pwh) {                                                   // v51: password wala link
+        const p = String(req.query.p || "");
+        if (!p) return res.status(401).json({ ok: false, error: "need_password", title: L.title });
+        if (!LX.pwOk(p, code, L.pwh)) return res.status(401).json({ ok: false, error: "wrong_password", title: L.title });
+      }
+      if (!req.query.again) { hit(L).clicks++; if (LX) LX.click(L); }
+      res.json({ ok: true, title: L.title, wait: TW, ts: TS_ON ? cfg.TURNSTILE_SITEKEY : "", ...capPack(code, ipHash(req)) });
     } catch (e) { console.error("go start", e); res.status(500).json({ ok: false, error: "server" }); }
   });
   app.post("/api/go/:code/solve", rlSolve, jsonBody, async (req, res) => {
@@ -347,7 +366,9 @@ function mount(app, store, cfg, h) {
     if (!tk || tk.t !== "c" || tk.k !== code) return res.status(401).json({ ok: false, error: "expired", ...capPack(code, ipHash(req)) });
     const ans = String(b.answer || "").toUpperCase().replace(/\s+/g, "").slice(0, 10);
     const a1 = Buffer.from(S.hash("cap|" + ans + "|" + tk.n)), a2 = Buffer.from(String(tk.a));
-    if (a1.length !== a2.length || !crypto.timingSafeEqual(a1, a2)) return res.json({ ok: false, error: "wrong_code", ...capPack(code, ipHash(req)) });
+    let pass = a1.length === a2.length && crypto.timingSafeEqual(a1, a2);
+    if (!pass && TS_ON && b.ts) pass = await turnstileOk(String(b.ts).slice(0, 2048), ipOf(req));     // v51: Cloudflare Turnstile (key ho tab)
+    if (!pass) return res.json({ ok: false, error: "wrong_code", ...capPack(code, ipHash(req)) });
     const now = Date.now(), e = b.env && typeof b.env === "object" ? b.env : {};
     // v50.1: browser ki jaanch — automation (webdriver), screen 0, phone / browser ki pehchan (device id), time zone
     const bot = e.wd === true || !(Number(e.sw) > 0 && Number(e.sh) > 0) || e.hd === true;
@@ -374,6 +395,7 @@ function mount(app, store, cfg, h) {
         if (j.ok) {
           x.views++; x.last = now; counted = true;
           if (L.acct) { const dk = L.acct + ":" + dayKey(now); DAILY.set(dk, (DAILY.get(dk) || 0) + 1); }
+          if (LX) LX.visit(L, req, (req.body || {}).ref);
         } else if (j.r) { x.sus++; x.last = now; }
       }
       res.json({ ok: true, url: L.link, counted });
@@ -447,8 +469,15 @@ function mount(app, store, cfg, h) {
     if (!CODE_RE.test(code) || RESERVED.has(code.toLowerCase())) return next();
     sendPage(req, res);
   }
+  const TS_ON = !!(cfg.TURNSTILE_SITEKEY && cfg.TURNSTILE_SECRET);
+  async function turnstileOk(tok, ip) {
+    const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), 6000);
+    try { const r = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", signal: ctrl.signal, headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ secret: cfg.TURNSTILE_SECRET, response: tok, remoteip: ip }) }); return (await r.json()).success === true; }
+    catch (e) { return false; } finally { clearTimeout(tm); }
+  }
+  const baseFor = (a) => (a && a.dom && (cfg.SHORT_DOMAINS || []).includes(a.dom) ? a.dom.replace(/\/$/, "") : cfg.PUBLIC_URL || "");    // v51: user ka chuna short domain
   const setBotUser = (u) => { if (u && u !== LBU) { LBU = u; rebuild(); } };
-  return { pageRoute, baseOf, setBotUser, flush, CODE_RE, createLink, okUrl: (u) => okUrl(u, selfHosts, cfg.SHORT_BLOCK_DOMAINS), dropLink };
+  return { setApiUse: (f) => { API_USE = f; }, apiAcct, keyH, setNewKey, keyInfo, setLX: (x) => { LX = x; }, baseFor, reserved: (c) => RESERVED.has(String(c).toLowerCase()), clearCache: () => LC.clear(), pageRoute, baseOf, setBotUser, flush, CODE_RE, createLink, okUrl: (u) => okUrl(u, selfHosts, cfg.SHORT_BLOCK_DOMAINS), dropLink };
 }
 
 module.exports = { mount, captchaSvg, okUrl, CODE_RE };

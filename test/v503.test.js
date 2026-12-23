@@ -76,7 +76,7 @@ test("links bot: start, short, bulk, forward, stats, setpay, withdraw rules, api
     assert.equal((await call("POST", "/api/auth/tglink", { body: { t: "x" } })).status, 401);
     // website account jodo (/connect) — user 11 ka bot account khaali hai
     const su = await call("POST", "/api/auth/signup", { body: { email: "w@d.co", password: "secret1", agree: true }, headers: { "x-forwarded-for": "6.6.6.6" } });
-    const k2 = (await call("GET", "/api/me/apikey", { headers: { authorization: "Bearer " + su.json.token } })).json.key;
+    const k2 = (await call("POST", "/api/me/apikey/new", { headers: { authorization: "Bearer " + su.json.token } })).json.key;
     await LB.onUpdate(msg(11, "/start"));
     await LB.onUpdate(msg(11, "/connect " + k2)); assert.match(last().body.text, /jud gaya/);
     assert.equal((await store.getAccountByTg(11))._id, su.json.me.id);
@@ -92,7 +92,7 @@ test("api settings: band karo, list default, usage", async () => {
   try {
     const su = await call("POST", "/api/auth/signup", { body: { email: "q@d.co", password: "secret1", agree: true }, headers: { "x-forwarded-for": "6.6.6.7" } });
     const T = { authorization: "Bearer " + su.json.token };
-    const k = await call("GET", "/api/me/apikey", { headers: T }); assert.deepEqual(k.json.cfg, { on: true, list: false }); assert.equal(k.json.today, 0);
+    const k = await call("POST", "/api/me/apikey/new", { headers: T }); const k0 = await call("GET", "/api/me/apikey", { headers: T }); assert.deepEqual(k0.json.cfg, { on: true, list: false, read: true }); assert.equal(k0.json.today, 0); assert.equal(k0.json.key, undefined, "poori key dobara nahi dikhti");
     await call("POST", "/api/me/apicfg", { body: { on: true, list: true }, headers: T });
     const r = await call("GET", "/api?api=" + k.json.key + "&url=https://example.com/z&title=Hello"); assert.equal(r.json.status, "success");
     const feed = await call("GET", "/api/public/links"); assert.ok(feed.json.links.some((x) => x.title === "Hello"), "list default ON");

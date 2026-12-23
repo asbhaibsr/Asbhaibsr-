@@ -81,7 +81,7 @@ test("shortener: web create, captcha, wait, count once per IP, earnings + daily"
 test("shortener: API key (GPLinks format), text format, alias, daily IP cap, report hides", async () => {
   const { app, call, server, T } = await boot();
   try {
-    const k = await call("GET", "/api/me/apikey", { headers: T }); assert.match(k.json.key, /^[a-f0-9]{40}$/);
+    const k = await call("POST", "/api/me/apikey/new", { headers: T }); assert.match(k.json.key, /^[a-f0-9]{40}$/);
     const a = await call("GET", `/api?api=${k.json.key}&url=${encodeURIComponent("https://example.com/f/1")}`);
     assert.equal(a.json.status, "success"); assert.match(a.json.shortenedUrl, /^https:\/\/up\.example\.com\//);
     const t = await fetch(a.r.url.replace("/api?", "/api?format=text&")); assert.equal(await t.text(), a.json.shortenedUrl);
@@ -117,7 +117,7 @@ test("archive: DB bhara -> purane links Telegram file me, DB se hate, kholne par
   const { app, call, server, T, store } = await boot({ ARCHIVE_AT_MB: "10", ARCHIVE_IDLE_DAYS: "1", ARCHIVE_BATCH: "50" });
   try {
     const AR = app.locals.archive;
-    const k = await call("GET", "/api/me/apikey", { headers: T });
+    const k = await call("POST", "/api/me/apikey/new", { headers: T });
     const codes = [];
     for (let i = 0; i < 5; i++) codes.push((await call("GET", `/api?api=${k.json.key}&url=${encodeURIComponent("https://example.com/old/" + i)}`)).json.shortenedUrl.split("/").pop());
     const g = await visit(call, codes[0], "3.3.3.3"); assert.equal(g.json.counted, true);

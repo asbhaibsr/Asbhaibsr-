@@ -58,7 +58,7 @@ test("publisher: /st quick link + fp.js", async () => {
   const { server, call, base } = await boot();
   try {
     const su = await call("POST", "/api/auth/signup", { body: { email: "p@d.co", password: "secret1", agree: true }, headers: { "x-forwarded-for": "6.1.1.2" } });
-    const k = (await call("GET", "/api/me/apikey", { headers: { authorization: "Bearer " + su.json.token } })).json.key;
+    const k = (await call("POST", "/api/me/apikey/new", { headers: { authorization: "Bearer " + su.json.token } })).json.key;
     const r = await call("GET", "/st?api=" + k + "&url=" + encodeURIComponent("https://mega.nz/file/abc"), { redirect: "manual" });
     assert.equal(r.status, 302); assert.match(r.r.headers.get("location"), /^\/[A-Za-z0-9_-]{8}$/);
     const r2 = await call("GET", "/st?api=" + k + "&url=" + encodeURIComponent("https://mega.nz/file/abc"), { redirect: "manual" });

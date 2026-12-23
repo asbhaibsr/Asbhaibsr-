@@ -23,18 +23,20 @@ const clean = (v, n) => String(v || "").replace(/[\u0000-\u001f<>]/g, "").trim()
 
 function mount(app, store, cfg, h) {
   const { S, jsonBody, ipOf, ownerHashOf } = h; const touch = h.touch || (() => {});
+  let AX = null; const AX_MAIL = h.mail || require("./mail").create(cfg);       // v51: account security (neeche mount)
   const rate = cfg.PAYOUT_PER_VIEW_USD, srate = cfg.SHORT_PER_1000_USD / 1000;     // v50: shortener visit ka alag rate
   const dayKey = (ms) => new Date(ms + cfg.TZ_OFFSET_MIN * 60000).toISOString().slice(0, 10);
   const rlAuth = limiter({ windowMs: 10 * 60e3, max: 15, key: (r) => "a|" + ipOf(r) });
   const rlMe = limiter({ windowMs: 60e3, max: 90, key: (r) => "me|" + ipOf(r) });
   const rlWd = limiter({ windowMs: 3600e3, max: 6, key: (r) => "wd|" + ipOf(r) });
-  const tokenFor = (a) => S.sign({ t: "a", a: a._id, exp: Date.now() + TOKEN_MS });
-  const acctOf = (req) => { const m = /^Bearer\s+(.+)$/.exec(String(req.get("authorization") || "")); const t = m ? S.verify(m[1]) : null; return t && t.t === "a" && typeof t.a === "string" ? t.a : ""; };
+  const tokenFor = (a) => S.sign({ t: "a", a: a._id, v: a.tv || 0, exp: Date.now() + TOKEN_MS });      // v51: v = token version (sab device logout)
+  const tokOf = (req) => { const m = /^Bearer\s+(.+)$/.exec(String(req.get("authorization") || "")); const t = m ? S.verify(m[1]) : null; return t && t.t === "a" && typeof t.a === "string" ? t : null; };
+  const acctOf = (req) => { const t = tokOf(req); return t ? t.a : ""; };
   const DEV_RE = /^[a-f0-9]{24}$/, devSeen = new Map();
   const devOf = (req) => { const d = String(req.get("x-dev") || "").toLowerCase(); return DEV_RE.test(d) ? d : ""; };
   async function need(req, res) {
-    const id = acctOf(req); const a = id ? await store.getAccount(id) : null;
-    if (!a) { res.status(401).json({ ok: false, error: "login_required" }); return null; }
+    const t = tokOf(req); const a = t ? await store.getAccount(t.a) : null;
+    if (!a || (a.tv || 0) !== (t.v || 0)) { res.status(401).json({ ok: false, error: "login_required" }); return null; }
     if (a.banned) { res.status(403).json({ ok: false, error: "banned" }); return null; }
     touch(a._id, "");
     const dev = devOf(req);       // v49: kis phone / browser se account chala (ek phone = ek free withdraw)
@@ -71,8 +73,9 @@ function mount(app, store, cfg, h) {
     const earned = r6(views * rate + sviews * srate), refEarned = r6((ref.views * rate + (ref.sviews || 0) * srate) * cfg.REF_PCT / 100);
     const wd = await store.sumWithdrawals(a._id);
     const ads = typeof store.adHeld === "function" ? r6(await store.adHeld(a._id)) : 0;          // v50.4: apne ad par lagaya paisa
-    const available = Math.max(0, r6(earned + refEarned - wd.paid - ads));
-    return { views: views + sviews, postViews: views, linkVisits: sviews, earned, refEarned, refCount: ref.count, pending: r6(wd.pending), withdrawn: r6(wd.done), adSpend: ads, available };
+    const adj = store.col ? r6((await store.col("ledger").find({ acct: a._id }, { limit: 2000 })).reduce((x, l) => x + (l.usd || 0), 0)) : 0;   // v51: admin ka sudhaar (ledger)
+    const available = Math.max(0, r6(earned + refEarned - wd.paid - ads + adj));
+    return { views: views + sviews, postViews: views, linkVisits: sviews, earned, refEarned, refCount: ref.count, pending: r6(wd.pending), withdrawn: r6(wd.done), adSpend: ads, adjust: adj, available };
   }
 
   // ---------- signup / login ----------
@@ -84,10 +87,13 @@ function mount(app, store, cfg, h) {
       if (pw.length < 6 || pw.length > 100) return res.status(400).json({ ok: false, error: "weak_password" });
       let refBy = String(b.ref || "").trim();
       if (refBy && !(/^[A-Za-z0-9_-]{6,32}$/.test(refBy) && await store.getAccount(refBy))) refBy = "";
-      const a = { _id: newId(9), email, name: clean(b.name, 40) || email.split("@")[0], pw: pwHash(pw), createdAt: Date.now(), refBy: refBy || null, pay: null, banned: false, ipHash: S.hash(ipOf(req)) };
+      const a = { _id: newId(9), email, name: clean(b.name, 40) || email.split("@")[0], pw: await AX.hashPw(pw), createdAt: Date.now(), refBy: refBy || null, pay: null, banned: false, ipHash: S.hash(ipOf(req)), logins: [] };
       try { await store.createAccount(a); } catch (e) { if (e && e.code === 11000) return res.status(409).json({ ok: false, error: "email_taken" }); throw e; }
       const claimed = await claim(req, a);
+      await AX.refCheck(a, req, devOf(req)).catch((e) => console.error("refCheck", e));
+      await AX.afterLogin(req, a).catch(() => {});
       if (h.notify) h.notify.send("🆕 <b>Naya user (website)</b>\n" + h.notify.esc(a.name) + " · " + h.notify.esc(maskMail(a.email)) + (a.refBy ? "\n👥 refer se" : ""));
+      if (AX_MAIL.on) { const tv = S.sign({ t: "ev", a: a._id, e: a.email, exp: Date.now() + 24 * 3600e3 }); AX_MAIL.send(a.email, "ASB Links: email verify karo", AX_MAIL.wrap("Swagat hai! Email verify karo", "ASB Links me account ban gaya. Neeche button dabao — email verify ho jayega.", ["Email verify karo", (cfg.PUBLIC_URL || "") + "/#/verify/" + tv])).catch(() => {}); }
       res.json({ ok: true, token: tokenFor(a), me: pub(a), claimed });
     } catch (e) { console.error("signup", e); res.status(500).json({ ok: false, error: "server" }); }
   });
@@ -95,10 +101,16 @@ function mount(app, store, cfg, h) {
     try {
       const b = req.body || {}, email = String(b.email || "").trim().toLowerCase();
       const a = EMAIL_RE.test(email) ? await store.getAccountByEmail(email) : null;
-      if (!a || !pwOk(b.password, a.pw)) return res.status(401).json({ ok: false, error: "wrong_login" });
+      if (a && AX.lockedAcct(a)) return res.status(429).json({ ok: false, error: "acct_locked" });
+      if (!a || !(await AX.checkPw(b.password, a.pw))) { if (a) await AX.loginFail(a); return res.status(401).json({ ok: false, error: "wrong_login" }); }
       if (a.banned) return res.status(403).json({ ok: false, error: "banned" });
+      if (AX.twofaOn(a)) {                                   // v51: 2-step login
+        if (!b.code) return res.status(401).json({ ok: false, error: "need_2fa" });
+        if (!AX.totpCheck(a, b.code)) { await AX.loginFail(a); return res.status(401).json({ ok: false, error: "bad_code" }); }
+      }
+      if (!a.pw.a) await store.updateAccount(a._id, { pw: await AX.hashPw(b.password) });     // purana scrypt -> Argon2id
       const claimed = await claim(req, a);
-      if (h.notify) h.notify.send("🆕 <b>Naya user (website)</b>\n" + h.notify.esc(a.name) + " · " + h.notify.esc(maskMail(a.email)) + (a.refBy ? "\n👥 refer se" : ""));
+      await AX.afterLogin(req, a).catch(() => {});
       res.json({ ok: true, token: tokenFor(a), me: pub(a), claimed });
     } catch (e) { console.error("login", e); res.status(500).json({ ok: false, error: "server" }); }
   });
@@ -111,9 +123,12 @@ function mount(app, store, cfg, h) {
   app.post("/api/me/password", rlAuth, jsonBody, async (req, res) => {
     const a = await need(req, res); if (!a) return;
     const b = req.body || {};
-    if (!pwOk(b.old, a.pw)) return res.status(400).json({ ok: false, error: "wrong_password" });
-    if (String(b.password || "").length < 6) return res.status(400).json({ ok: false, error: "weak_password" });
-    await store.updateAccount(a._id, { pw: pwHash(b.password) }); res.json({ ok: true });
+    if (!(await AX.checkPw(b.old, a.pw))) return res.status(400).json({ ok: false, error: "wrong_password" });
+    if (String(b.password || "").length < 6 || String(b.password).length > 100) return res.status(400).json({ ok: false, error: "weak_password" });
+    const tv = (a.tv || 0) + 1;                                       // v51: password badla = baaki device logout
+    await store.updateAccount(a._id, { pw: await AX.hashPw(b.password), tv });
+    if (a.tg && h.hub && h.hub.userMsg) h.hub.userMsg(a.tg, "🔑 Aapka password badla gaya. Aap nahi the to turant support se baat karo.").catch(() => {});
+    res.json({ ok: true, token: tokenFor({ ...a, tv }) });
   });
   app.post("/api/me/profile", rlMe, jsonBody, async (req, res) => {
     const a = await need(req, res); if (!a) return;
@@ -166,6 +181,7 @@ function mount(app, store, cfg, h) {
     const lock = await phoneLock(a);
     if (lock) return { st: 403, ok: false, error: "phone_lock", lock };
     if (!a.pay || !METHODS[a.pay.method]) return { st: 400, ok: false, error: "set_payment" };
+    if (AX_MAIL.on && !a.ev && !/@t\.links$/.test(a.email) && !a.tg) return { st: 400, ok: false, error: "verify_email" };     // v51: mail chalu ho to email verify zaroori
     const m = await money(a), usd = r6(Number(usdIn || 0));
     if (!(usd > 0)) return { st: 400, ok: false, error: "bad_amount" };
     if (usd < cfg.MIN_WITHDRAW_USD) return { st: 400, ok: false, error: "below_min", min: cfg.MIN_WITHDRAW_USD };
@@ -234,13 +250,29 @@ function mount(app, store, cfg, h) {
     if (!isAdmin(req)) return res.status(403).json({ ok: false });
     const st = String((req.body || {}).status || "");
     if (!WD_ID.test(req.params.id) || !STATUSES.includes(st)) return res.status(400).json({ ok: false });
-    res.json({ ok: await store.setWithdrawal(req.params.id, { status: st, note: clean((req.body || {}).note, 200), doneAt: Date.now() }) });
+    res.json({ ok: await wdSet(req.params.id, st, (req.body || {}).note) });
   });
+  // v51: withdraw ka status badlo + user ko Telegram / email par khabar (website admin aur bot admin dono yahi use karte hain)
+  const WD_MSG = { approved: "✅ Aapki withdraw request approve ho gayi — payment jald.", complete: "💸 Payment bhej diya gaya!", cancelled: "❌ Withdraw request cancel hui.", returned: "↩ Withdraw ka paisa balance me wapas aaya." };
+  async function wdSet(id, st, note) {
+    if (!WD_ID.test(String(id)) || !STATUSES.includes(st)) return false;
+    const ok = await store.setWithdrawal(String(id), { status: st, note: clean(note, 200), doneAt: Date.now() });
+    if (ok && WD_MSG[st]) {
+      const w = (await store.adminWithdrawals(st)).find((x) => x._id === String(id)); const a = w && await store.getAccount(w.acct);
+      if (a) {
+        const txt = WD_MSG[st] + " ($" + Number(w.usd).toFixed(2) + ")" + (note ? "\nNote: " + clean(note, 200) : "");
+        if (a.tg && h.hub && h.hub.userMsg) h.hub.userMsg(a.tg, "💸 <b>Withdraw update</b>\n" + txt.replace(/[<>&]/g, "")).catch(() => {});
+        if (AX_MAIL.on && !/@t\.links$/.test(a.email)) AX_MAIL.send(a.email, "ASB Links: withdraw update", AX_MAIL.wrap("Withdraw update", AX_MAIL.esc(txt))).catch(() => {});
+      }
+    }
+    return ok;
+  }
   app.post("/api/admin/accounts/:id/ban", jsonBody, async (req, res) => {
     if (!isAdmin(req)) return res.status(403).json({ ok: false });
     res.json({ ok: await store.updateAccount(String(req.params.id), { banned: (req.body || {}).banned !== false }) });
   });
 
-  return { acctOf, need, isAdmin, money, withdrawCore, tokenFor, pub, METHODS, pwHash };
+  AX = require("./acctx").mount(app, store, cfg, { S, jsonBody, ipOf, need, notify: h.notify, mail: AX_MAIL, hub: h.hub || {}, pub, tokenFor, money });
+  return { wdSet, acctOf, need, isAdmin, money, withdrawCore, tokenFor, pub, METHODS, pwHash, AX, mail: AX_MAIL };
 }
 module.exports = { mount, pwHash, pwOk };

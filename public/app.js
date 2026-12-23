@@ -2,7 +2,7 @@
 (function () {
   "use strict";
   var TOK = "asb_up_tok", OWNER_KEY = "asb_owner_id", REF_KEY = "asb_up_ref";
-  var app = document.getElementById("app"), ME = null, CFG = null, PAGE = "dash";
+  var app = document.getElementById("app"), ME = null, CFG = null, PAGE = "dash", ARG = "", X = {};   /* v51: X = app51.js (naye page) */
   /* ---------- helpers ---------- */
   /* v2: 3D icons (public/img) */
   var ICONS = { "👁": "up_views", "💵": "up_cash", "💸": "up_cash", "👥": "up_user", "⚡": "up_rocket", "📊": "up_chart", "🛡": "up_lock", "📱": "up_image",
@@ -80,10 +80,13 @@
         else { history.replaceState(null, "", location.pathname + "#/login"); route(); toast("⏳ Login link purana ho gaya — bot me /login dobara bhejo"); }
       });
     }
+    if (X.publicRoute && X.publicRoute(hs)) return;                       /* v51: #/forgot, #/reset/…, #/verify/… */
     if (!tok()) { if (hs === "login" || hs === "signup") return authPage(hs); return landing(); }
     if (!ME) { app.textContent = ""; app.appendChild(h("p", { class: "empty" }, "⏳ Loading…")); return api("GET", "/api/me").then(function (r) { if (r && r.ok) { ME = r.me; CFG = r.cfg; if (CFG && CFG.ptsPerUsd) PPU = CFG.ptsPerUsd; ME.money = r.money; route(); } else if (!tok()) route(); else { app.textContent = ""; app.appendChild(h("p", { class: "empty" }, "📶 " + em(r) + " — ", h("button", { class: "btn sm", on: { click: route } }, "Dobara"))); } }); }
     if (hs === "upload") hs = "create";       /* v50: purana Upload = ab Create Link */
-    PAGE = ["dash", "posts", "create", "api", "ads", "withdraw", "ref", "settings", "support"].indexOf(hs) >= 0 ? hs : "dash";
+    if (hs === "posts") hs = "links";         /* v51: naya My Links */
+    ARG = ""; var sl = hs.indexOf("/"); if (sl > 0) { ARG = decodeURIComponent(hs.slice(sl + 1)); hs = hs.slice(0, sl); }
+    PAGE = PG[hs] ? hs : "dash";
     shell();
   }
   window.addEventListener("hashchange", route);
@@ -119,11 +122,13 @@
     var NAVL = [["Kamai", "#rates"], ["Kaise", "#how"], ["Publisher", "#pub"], ["Advertiser", "#adv"], ["API", "#ways"], ["FAQ", "#faq"]];
     add(pane, [logoEl(), h("p", { class: "mu sm" }, "Link chhota karo. Share karo. Kamao."),
       NAVL.map(function (x) { return linkBtn(x[0], function () { dr.classList.remove("on"); go(x[1]); }); }),
-      linkBtn("🔐 Login", function () { location.hash = "#/login"; }), linkBtn("✨ Free account", function () { location.hash = "#/signup"; }), linkBtn("⬅ ASB Rewards", backMain)]);
+      linkBtn("🔐 Login", function () { location.hash = "#/login"; }), linkBtn("✨ Free account", function () { location.hash = "#/signup"; }),
+      linkBtn("❓ Help Center", function () { location.href = "/help"; }), linkBtn("✉️ Contact", function () { location.href = "/contact"; }), linkBtn("⬅ ASB Rewards", backMain),
+      h("div", { class: "drt" }, X.themeCtl ? X.themeCtl() : null, X.langCtl ? X.langCtl() : null)]);
     var nav = h("header", { class: "lnav" }, h("div", { class: "in" },
       h("button", { class: "icb mob", "aria-label": "Menu", on: { click: function () { dr.classList.add("on"); } } }, "☰"), logoEl(),
       h("nav", { class: "nl" }, NAVL.map(function (x) { return h("a", { href: x[1], on: { click: function (e) { e.preventDefault(); go(x[1]); } } }, x[0]); })),
-      h("span", { class: "sp" }), fsCtl(),
+      h("span", { class: "sp" }), X.themeCtl ? X.themeCtl() : null, X.langCtl ? X.langCtl() : null, fsCtl(),
       h("a", { class: "lbtn ghost", href: "#/login" }, "Login"), h("a", { class: "lbtn", href: "#/signup" }, "Sign up")));
 
     // hero: likho + short karo (yahin se link banao)
@@ -229,14 +234,17 @@
       ["Kaunse link mana hain?", "Chori ki movie / gaana / app, 18+, scam, virus. Report hote hi band. Poore rules: /terms"],
       ["Payout kitni der me?", "Withdraw request ke 24–48 ghante me. Pehle Settings me UPI / Paytm / PayPal / Bank ID daalo."]];
     var fq = h("div", { class: "faq2" }); faq.forEach(function (q) { fq.appendChild(h("details", null, h("summary", null, q[0]), h("p", null, q[1]))); });
-    add(app, [nav, dr, hero, rates, how, ways, pub, adv, calcSec,
+    var ext = X.landingExtra ? X.landingExtra() : [];                     /* v51: why choose, dashboard / analytics preview, security */
+    add(app, [nav, dr, X.annBar ? X.annBar() : null, hero, rates, how, ext[0], ways, ext[1], pub, adv, ext[2], calcSec,
       h("section", { class: "lsec", id: "faq" }, h("div", { class: "in nar" }, h("p", { class: "kick2" }, "FAQ"), h("h2", null, "Zaroori sawaal"), fq)),
       h("section", { class: "lband" }, h("div", { class: "in" }, h("h2", null, "Aaj hi pehla short link banao"), h("p", null, "Free account — 1 minute. Koi card nahi."), h("a", { class: "lbtn big", href: "#/signup" }, "Free account banao →"))),
-      h("footer", { class: "lfoot" }, h("div", { class: "in" },
-        h("div", null, logoEl(), h("p", { class: "mu sm" }, "Link chhota karo. Share karo. Kamao.")),
+      h("footer", { class: "lfoot f4" }, h("div", { class: "in" },
+        h("div", null, logoEl(), h("p", { class: "mu sm", "data-site": "footer" }, "Link chhota karo. Share karo. Kamao."), h("a", { class: "tgs", href: "#ways", "data-site": "tgSupport" }, "✈️ Telegram")),
         h("div", null, h("b", null, "Product"), h("a", { href: "#/signup" }, "Short link"), h("a", { href: "#ways" }, "Telegram bot"), h("a", { href: "#ways" }, "API"), h("a", { href: "#pub" }, "Publisher"), h("a", { href: "#adv" }, "Advertiser")),
-        h("div", null, h("b", null, "Account"), h("a", { href: "#/login" }, "Login"), h("a", { href: "#/signup" }, "Sign up"), h("a", { href: "/terms" }, "Terms & rules"), h("a", { href: MAIN_SITE }, "ASB Rewards"))),
-        h("div", { class: "in cp" }, "© " + new Date().getFullYear() + " ASB Rewards · ASB Links"))]);
+        h("div", null, h("b", null, "Company"), h("a", { href: "/about" }, "About"), h("a", { href: "/blog" }, "Blog / Updates"), h("a", { href: "/help" }, "Help Center"), h("a", { href: "/contact" }, "Contact"), h("a", { href: MAIN_SITE }, "ASB Rewards")),
+        h("div", null, h("b", null, "Legal"), h("a", { href: "/terms" }, "Terms & rules"), h("a", { href: "/privacy" }, "Privacy Policy"), h("a", { href: "/disclaimer" }, "Disclaimer"), h("a", { href: "/report" }, "Report Abuse"))),
+        h("div", { class: "in cp" }, "© " + new Date().getFullYear() + " ASB Rewards · ASB Links · Copyright by @asbhaibsr"))]);
+    if (X.applySite) X.applySite(app);
     fetch("/api/stats").then(function (r) { return r.json(); }).then(function (s) {
       if (!s || !s.ok) return; n1.textContent = num(s.views) + "+"; n2.textContent = num(s.links != null ? s.links : s.posts) + "+"; n3.textContent = num(s.creators) + "+";
       if (s.ptsPerUsd) PPU = s.ptsPerUsd;
@@ -257,11 +265,12 @@
   /* ---------- login / signup (v50.4: desktop par do hisse, phone par saaf card) ---------- */
   function authPage(mode) {
     app.textContent = "";
-    var nav = h("header", { class: "lnav" }, h("div", { class: "in" }, logoEl(), h("span", { class: "sp" }), fsCtl(), h("a", { class: "lbtn ghost", href: "#/" }, "← Home")));
+    var nav = h("header", { class: "lnav" }, h("div", { class: "in" }, logoEl(), h("span", { class: "sp" }), X.themeCtl ? X.themeCtl() : null, X.langCtl ? X.langCtl() : null, fsCtl(), h("a", { class: "lbtn ghost", href: "#/" }, "← Home")));
     var em_ = h("input", { class: "inp", type: "email", autocomplete: "email", placeholder: "aap@gmail.com", id: "em" }),
       pw = h("input", { class: "inp", type: "password", autocomplete: mode === "signup" ? "new-password" : "current-password", placeholder: "Kam se kam 6 akshar", id: "pw" }),
       nm = h("input", { class: "inp", type: "text", autocomplete: "nickname", placeholder: "Aapka naam", maxlength: "40", id: "nm" }),
       err = h("p", { class: "err" }), btn = h("button", { class: "btn full" }, mode === "signup" ? "Free account banao →" : "Login karo →");
+    var c2 = h("input", { class: "inp", inputmode: "numeric", autocomplete: "one-time-code", maxlength: "6", placeholder: "6 ank — authenticator app se", id: "c2" }), c2w = h("div", { hidden: true }, h("label", { class: "f", for: "c2" }, "🔐 2-step code"), c2);
     var eyeB = h("button", { type: "button", class: "eye", "aria-label": "Password dikhao", on: { click: function () { pw.type = pw.type === "password" ? "text" : "password"; eyeB.textContent = pw.type === "password" ? "👁" : "🙈"; } } }, "👁");
     var pend = ""; try { pend = localStorage.getItem(PEND) || ""; } catch (e) {}
     var form = h("form", { class: "acard", on: { submit: function (e) { e.preventDefault(); go_(); } } },
@@ -270,18 +279,20 @@
       pend ? h("div", { class: "pendb" }, "🔗 Aapka link taiyaar rakha hai — account bante hi short link ban jayega.") : null,
       h("div", { class: "tabs" }, h("button", { type: "button", class: mode === "login" ? "on" : "", on: { click: function () { location.hash = "#/login"; } } }, "Login"), h("button", { type: "button", class: mode === "signup" ? "on" : "", on: { click: function () { location.hash = "#/signup"; } } }, "Naya account")),
       mode === "signup" ? [h("label", { class: "f", for: "nm" }, "Naam"), nm] : null,
-      h("label", { class: "f", for: "em" }, "Email"), em_, h("label", { class: "f", for: "pw" }, "Password"), h("div", { class: "pwr" }, pw, eyeB),
+      h("label", { class: "f", for: "em" }, "Email"), em_, h("label", { class: "f", for: "pw" }, "Password"), h("div", { class: "pwr" }, pw, eyeB), c2w,
+      mode === "login" ? h("p", { class: "fgt" }, h("a", { href: "#/forgot" }, "Password bhool gaye?")) : null,
       mode === "signup" ? h("p", { class: "agree" }, "Account banakar aap maante hain ki aap 18+ ho aur ", h("a", { href: "/terms", target: "_blank" }, "rules"), " maante ho: chori ka content, 18+, scam, virus wale link nahi.") : null,
       err, btn,
       h("p", { class: "center mu sm alt2" }, mode === "signup" ? "Pehle se account hai? " : "Naya ho? ", h("a", { href: mode === "signup" ? "#/login" : "#/signup" }, mode === "signup" ? "Login karo" : "Free account banao")));
     btn.style.marginTop = "16px";
     function go_() {
       err.textContent = ""; btn.disabled = true;
-      var body = { email: em_.value.trim(), password: pw.value, ownerId: owner() };
+      var body = { email: em_.value.trim(), password: pw.value, ownerId: owner() }; if (!c2w.hidden) body.code = c2.value.trim();
       if (mode === "signup") { body.name = nm.value.trim(); body.agree = true; try { body.ref = localStorage.getItem(REF_KEY) || ""; } catch (e) {} }
       api("POST", mode === "signup" ? "/api/auth/signup" : "/api/auth/login", body).then(function (r) {
         btn.disabled = false;
-        if (!r || !r.ok) { err.textContent = em(r); return; }
+        if (r && r.error === "need_2fa") { c2w.hidden = false; c2.focus(); err.textContent = "Authenticator app ka 6 ank ka code daalo"; return; }
+        if (!r || !r.ok) { err.textContent = r && r.error === "bad_code" ? "Code galat — app me naya code dekho" : r && r.error === "acct_locked" ? "Bahut galat password — 15 minute baad try karo (ya password reset karo)" : r && r.error === "maintenance" ? "🛠 Abhi maintenance chal raha hai — thodi der baad" : em(r); return; }
         setTok(r.token); ME = null; toast(r.claimed ? "✅ " + r.claimed + " purane link account me jud gaye" : "✅ Swagat hai!");
         var pd = ""; try { pd = localStorage.getItem(PEND) || ""; } catch (e) {}
         location.hash = pd ? "#/create" : "#/dash"; route();
@@ -295,22 +306,27 @@
   }
 
   /* ---------- dashboard shell ---------- */
-  var NAVS = [["MAIN", [["dash", "◔", "Dashboard"], ["create", "🔗", "Create Link"], ["posts", "🎞", "My Links"], ["api", "⚙", "API Settings"], ["ads", "📢", "Advertise"]]], ["EARNINGS", [["withdraw", "💸", "Withdraw"], ["ref", "👥", "Referrals"]]], ["ACCOUNT", [["settings", "⚙", "Settings"], ["support", "🎧", "Support"]]]];
+  var NAVS = [["MAIN", [["dash", "◔", "Dashboard"], ["create", "🔗", "Create Link"], ["links", "🎞", "My Links"], ["stats", "📊", "Statistics"], ["api", "⚙", "API"], ["ads", "📢", "Advertise"]]],
+    ["EARNINGS", [["earnings", "💵", "Earnings"], ["withdraw", "💸", "Withdraw"], ["ref", "👥", "Referrals"]]], ["ACCOUNT", [["profile", "🛡", "Profile & Security"], ["settings", "👛", "Payment Settings"], ["support", "🎧", "Support"]]]];
   function shell() {
     app.textContent = "";
     var side = h("nav", { class: "side", "aria-label": "Menu" }), menuEl = null;
-    NAVS.forEach(function (g) { side.appendChild(h("h6", null, g[0])); g[1].forEach(function (x) { side.appendChild(h("button", { class: PAGE === x[0] ? "on" : "", on: { click: function () { side.classList.remove("on"); location.hash = "#/" + x[0]; } } }, h("i", null, ic(x[1])), x[2])); }); });
-    side.appendChild(h("h6", null, "ASB")); side.appendChild(h("button", { on: { click: backMain } }, h("i", null, "⬅"), "ASB Rewards par wapas"));
+    var TT = X.t || function (x) { return x; };
+    NAVS.forEach(function (g) { side.appendChild(h("h6", null, TT(g[0]))); g[1].forEach(function (x) { side.appendChild(h("button", { class: PAGE === x[0] || (PAGE === "link" && x[0] === "links") ? "on" : "", on: { click: function () { side.classList.remove("on"); location.hash = "#/" + x[0]; } } }, h("i", null, ic(x[1])), TT(x[2]))); }); });
+    side.appendChild(h("h6", null, "ASB")); side.appendChild(h("button", { on: { click: function () { location.href = "/help"; } } }, h("i", null, "❓"), TT("Help Center")));
+    side.appendChild(h("button", { on: { click: backMain } }, h("i", null, "⬅"), TT("ASB Rewards par wapas")));
+    side.addEventListener("click", function (e) { if (e.target === side) side.classList.remove("on"); });
     var balEl = h("span", null, usd(ME.money.available));
     var ava = h("button", { class: "ava", "aria-label": "Account menu", on: { click: function (e) { e.stopPropagation(); toggleMenu(); } } }, (ME.name || ME.email || "A").charAt(0).toUpperCase());
     var top = h("header", { class: "top" }, h("button", { class: "icb", "aria-label": "Menu", on: { click: function () { side.classList.toggle("on"); } } }, "☰"), logoEl("#/dash"),
-      h("span", { style: null, class: "sp" }), fsCtl(),
+      h("span", { style: null, class: "sp" }), X.themeCtl ? X.themeCtl() : null, X.langCtl ? X.langCtl() : null, fsCtl(),
       h("span", { class: "bal" }, ic("👛"), " ", balEl), ava);
     top.querySelector(".sp").style.flex = "1";
     function toggleMenu() {
       if (menuEl) { menuEl.remove(); menuEl = null; return; }
       menuEl = h("div", { class: "menu", role: "menu" }, h("div", { class: "who" }, h("span", { class: "ava" }, (ME.name || "A").charAt(0).toUpperCase()), h("div", null, h("b", null, ME.email), h("small", null, "Member since " + new Date(ME.createdAt).toLocaleDateString("en-IN", { month: "short", year: "numeric" })))),
-        h("button", { on: { click: function () { closeM(); location.hash = "#/settings"; } } }, "👤 Profile"), h("button", { on: { click: function () { closeM(); location.hash = "#/settings"; setTimeout(function () { go("#pwbox"); }, 100); } } }, "🔒 Change Password"),
+        h("button", { on: { click: function () { closeM(); location.hash = "#/profile"; } } }, "👤 Profile & Security"), h("button", { on: { click: function () { closeM(); location.hash = "#/settings"; setTimeout(function () { go("#pwbox"); }, 100); } } }, "🔒 Change Password"),
+        h("button", { on: { click: function () { closeM(); location.hash = "#/support"; } } }, "🎫 Support tickets"),
         h("button", { on: { click: function () { closeM(); location.hash = "#/withdraw"; } } }, "👛 Withdraw"), h("button", { on: { click: function () { closeM(); backMain(); } } }, "⬅ ASB Rewards"), h("hr"),
         h("button", { class: "out", on: { click: function () { setTok(""); ME = null; location.hash = "#/"; route(); } } }, "↪ Log out"));
       top.appendChild(menuEl);
@@ -319,8 +335,8 @@
     document.addEventListener("click", function (e) { if (menuEl && !menuEl.contains(e.target)) closeM(); });
     var main = h("main", { class: "pg", id: "main" });
     add(app, [top, h("div", { class: "shell" }, side, main), h("button", { class: "fab", "aria-label": "Create link", on: { click: function () { location.hash = "#/create"; } } }, "+")]);
-    var pages = { dash: pDash, posts: pPosts, create: pCreate, api: pApi, ads: pAds, withdraw: pWithdraw, ref: pRef, settings: pSettings, support: pSupport };
-    pages[PAGE](main, function (m) { if (m) { ME.money = m; balEl.textContent = usd(m.available); } });
+    if (X.banner) X.banner(main);
+    PG[PAGE](main, function (m) { if (m) { ME.money = m; balEl.textContent = usd(m.available); } }, ARG);
   }
 
   /* ---------- 1) dashboard ---------- */
@@ -353,6 +369,7 @@
     }
     sel.addEventListener("change", function () { load(sel.value); });
     load(mon);
+    if (X.dashExtra) X.dashExtra(main);                                     /* v51: unique visitors, aaj ke clicks, recent activity, top links */
   }
   function stat(ic, bg, fg, valEl, label, tag) { var i = h("div", { class: "ic" }, ic); i.style.background = bg; i.style.color = fg; return h("div", { class: "box stat" }, i, tag ? h("span", { class: "tag" }, "↑ " + tag) : null, valEl, h("small", null, label)); }
   function monName(m) { var d = new Date(m + "-01T00:00:00Z"); return d.toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" }); }
@@ -665,5 +682,10 @@
     add(main, [h("h2", null, "🎧 Support"), h("div", { class: "box" }, h("p", null, "Koi dikkat? Payment, post, account — hume Telegram par likho."), h("a", { class: "btn", href: url, target: "_blank", rel: "noopener" }, "✈️ Telegram par baat karo"))]);
   }
 
+  /* v51: page registry — app51.js naye page yahan jodta hai */
+  var PG = { dash: pDash, posts: pPosts, create: pCreate, api: pApi, ads: pAds, withdraw: pWithdraw, ref: pRef, settings: pSettings, support: pSupport };
+  window.ASB = { h: h, add: add, api: api, toast: toast, copy: copy, share: share, usd: usd, dol: dol, num: num, em: em, ERR: ERR, ic: ic, stat: stat, chart: chart, logoEl: logoEl, fsCtl: fsCtl, photo: photo,
+    route: route, setTok: setTok, tok: tok, PG: PG, me: function () { return ME; }, cfg: function () { return CFG; }, ppu: function () { return PPU; }, mainSite: MAIN_SITE, backMain: backMain };
+  if (typeof window.ASB_EXT === "function") { try { X = window.ASB_EXT(window.ASB) || {}; } catch (e) { console.error(e); X = {}; } }
   route();
 })();

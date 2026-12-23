@@ -1,3 +1,4 @@
+/* Copyright by - @asbhaibsr */
 (function () {
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
@@ -6,7 +7,8 @@
   var SES = ""; try { SES = sessionStorage.getItem("asb_adm_s") || ""; } catch (e) {}
   var PID = "";
   function showLogin(on) { $("lg").hidden = !on; [].forEach.call(document.querySelectorAll("#go,#gu,#gr,#gs,#ga,label[for=s],#s"), function (x) { x.hidden = on; }); }
-  showLogin(!SES);
+  showLogin(!SES); window.ASBADM_SHOW = showLogin;
+  window.ASBADM_DONE = function (tk) { done(tk); if (window.ASBADM_ON) window.ASBADM_ON(); };
   function done(tk) { SES = tk; try { sessionStorage.setItem("asb_adm_s", tk); } catch (e) {} $("k").value = ""; $("otp").value = ""; $("otpw").hidden = true; PID = ""; showLogin(false); $("e").textContent = "✅ Login ho gaya"; }
   $("li").addEventListener("click", function () {
     $("e").textContent = ""; $("li").disabled = true;
@@ -20,7 +22,7 @@
     });
   });
   function post(p, b) { return fetch(p, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) }).then(function (r) { return r.json().catch(function () { return { ok: false }; }); }).catch(function () { return { ok: false }; }); }
-  function call(m, p, b) { return fetch(p, { method: m, headers: { "Content-Type": "application/json", "x-admin-session": SES }, body: b ? JSON.stringify(b) : undefined }).then(function (r) { if (r.status === 403 || r.status === 429) { SES = ""; try { sessionStorage.removeItem("asb_adm_s"); } catch (e) {} showLogin(true); } return r.json().catch(function () { return { ok: false }; }); }); }
+  function call(m, p, b) { return fetch(p, { method: m, headers: { "Content-Type": "application/json", "x-admin-session": SES }, body: b ? JSON.stringify(b) : undefined }).then(function (r) { return r.json().catch(function () { return { ok: false }; }).then(function (j) { if ((r.status === 403 && j.error !== "no_permission") || r.status === 429) { SES = ""; try { sessionStorage.removeItem("asb_adm_s"); } catch (e) {} showLogin(true); } if (j.error === "no_permission") alert("Aapke role ko ye kaam nahi"); return j; }); }); }
   function el(t, c, x) { var e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }
   function load() {
     $("e").textContent = ""; 

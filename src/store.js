@@ -11,6 +11,61 @@
 const DAY = 86400000;
 const PAID = ["pending", "approved", "complete"];      // ye balance se kat chuke hain
 
+
+/* v51: chhota generic collection (naye features: tickets, logs, settings, stats…) — memory aur Mongo dono me ek jaisa.
+   filter: sirf barabar wale field, {$in:[..]}, {$gte/$lte/$lt/$gt}, {$ne}. update: $set, $inc, $push(+$slice), $unset. */
+function matchOne(d, f) {
+  for (const k of Object.keys(f || {})) {
+    const v = f[k], x = k.split(".").reduce((o, p) => (o == null ? undefined : o[p]), d);
+    if (v && typeof v === "object" && !Array.isArray(v) && !(v instanceof Date)) {
+      if ("$in" in v && !v.$in.some((y) => y === x)) return false;
+      if ("$ne" in v && x === v.$ne) return false;
+      if ("$gte" in v && !(x >= v.$gte)) return false; if ("$gt" in v && !(x > v.$gt)) return false;
+      if ("$lte" in v && !(x <= v.$lte)) return false; if ("$lt" in v && !(x < v.$lt)) return false;
+      if ("$exists" in v && (x !== undefined) !== !!v.$exists) return false;
+      if ("$regex" in v && !(new RegExp(v.$regex, v.$options || "")).test(String(x || ""))) return false;
+    } else if (x !== v) return false;
+  }
+  return true;
+}
+function applyUpd(d, u) {
+  for (const [k, v] of Object.entries(u.$set || {})) setPath(d, k, v);
+  for (const [k, v] of Object.entries(u.$inc || {})) setPath(d, k, (getPath(d, k) || 0) + v);
+  for (const k of Object.keys(u.$unset || {})) { const ps = k.split("."), last = ps.pop(); const o = ps.reduce((a, p) => (a ? a[p] : a), d); if (o) delete o[last]; }
+  for (const [k, v] of Object.entries(u.$push || {})) { const arr = getPath(d, k) || []; if (v && v.$each) { arr.push(...v.$each); if (v.$slice) arr.splice(0, Math.max(0, arr.length + v.$slice)); } else arr.push(v); setPath(d, k, arr); }
+}
+const getPath = (d, k) => k.split(".").reduce((o, p) => (o == null ? undefined : o[p]), d);
+function setPath(d, k, v) { const ps = k.split("."), last = ps.pop(); let o = d; for (const p of ps) { if (o[p] == null || typeof o[p] !== "object") o[p] = {}; o = o[p]; } o[last] = v; }
+class MemCol {
+  constructor() { this.m = new Map(); }
+  async insert(d) { if (this.m.has(d._id)) { const e = new Error("dup"); e.code = 11000; throw e; } this.m.set(d._id, structuredClone(d)); return d; }
+  async get(id) { const d = this.m.get(id); return d ? structuredClone(d) : null; }
+  async findOne(f) { for (const d of this.m.values()) if (matchOne(d, f)) return structuredClone(d); return null; }
+  async find(f, o = {}) {
+    let r = [...this.m.values()].filter((d) => matchOne(d, f));
+    if (o.sort) { const [k, dir] = Object.entries(o.sort)[0]; r.sort((a, b) => ((getPath(a, k) > getPath(b, k) ? 1 : getPath(a, k) < getPath(b, k) ? -1 : 0) * dir)); }
+    if (o.skip) r = r.slice(o.skip); if (o.limit) r = r.slice(0, o.limit);
+    return r.map((d) => structuredClone(d));
+  }
+  async count(f) { let n = 0; for (const d of this.m.values()) if (matchOne(d, f)) n++; return n; }
+  async update(id, u, upsert) { let d = this.m.get(id); if (!d) { if (!upsert) return false; d = { _id: id }; this.m.set(id, d); } applyUpd(d, u); return true; }
+  async updateWhere(f, u) { let n = 0; for (const d of this.m.values()) if (matchOne(d, f)) { applyUpd(d, u); n++; } return n; }
+  async del(id) { return this.m.delete(id); }
+  async delWhere(f) { let n = 0; for (const [k, d] of [...this.m]) if (matchOne(d, f)) { this.m.delete(k); n++; } return n; }
+}
+class MongoCol {
+  constructor(c) { this.c = c; }
+  async insert(d) { await this.c.insertOne(d); return d; }
+  async get(id) { return this.c.findOne({ _id: id }); }
+  async findOne(f) { return this.c.findOne(f); }
+  async find(f, o = {}) { let q = this.c.find(f); if (o.sort) q = q.sort(o.sort); if (o.skip) q = q.skip(o.skip); q = q.limit(Math.min(o.limit || 500, 5000)); return q.toArray(); }
+  async count(f) { return this.c.countDocuments(f); }
+  async update(id, u, upsert) { const r = await this.c.updateOne({ _id: id }, u, { upsert: !!upsert }); return r.matchedCount === 1 || !!r.upsertedCount; }
+  async updateWhere(f, u) { const r = await this.c.updateMany(f, u); return r.modifiedCount; }
+  async del(id) { const r = await this.c.deleteOne({ _id: id }); return r.deletedCount === 1; }
+  async delWhere(f) { const r = await this.c.deleteMany(f); return r.deletedCount; }
+}
+
 class MemoryStore {
   constructor() {
     this.posts = new Map(); this.sessions = new Map(); this.reports = new Map(); this.kind = "memory";
@@ -18,6 +73,9 @@ class MemoryStore {
     this.accounts = new Map(); this.daily = new Map(); this.wd = new Map();
   }
   async init() {}
+  col(name) { this._cols = this._cols || {}; return this._cols[name] || (this._cols[name] = new MemCol()); }
+  async allAccounts(f, o) { return [...this.accounts.values()].filter((a) => matchOne(a, f)).slice(o && o.skip || 0, (o && o.skip || 0) + (o && o.limit || 100000)).map((a) => ({ ...a })); }
+  async countAccounts(f) { let n = 0; for (const a of this.accounts.values()) if (matchOne(a, f)) n++; return n; }
   async createPost(p) { this.posts.set(p._id, { ...p }); }
   async getPost(id, withImage = false) {
     const p = this.posts.get(id); if (!p) return null;
@@ -35,6 +93,8 @@ class MemoryStore {
   async deleteOwned(id, h) { const p = this.posts.get(id); if (!p || p.ownerHash !== h) return false; this.posts.delete(id); return true; }
   async deleteByAcct(id, a) { const p = this.posts.get(id); if (!p || p.acct !== a) return false; const x = this.accounts.get(a); if (x && p.views && p.kind !== "short") x.archViews = (x.archViews || 0) + p.views; this.posts.delete(id); return true; }
   async setHidden(id, hidden) { const p = this.posts.get(id); if (!p) return false; p.hidden = !!hidden; return true; }
+  async setShort(id, set, unset) { const p = this.posts.get(id); if (!p) return false; Object.assign(p, set || {}); (unset || []).forEach((k) => delete p[k]); return true; }   // v51
+  async delShort(id) { return this.posts.delete(id); }
   async incViews(id) { const p = this.posts.get(id); if (p) p.views = (p.views || 0) + 1; }
   async getSession(key) { const s = this.sessions.get(key); return s ? { ...s } : null; }
   async createSession(doc) {
@@ -81,7 +141,7 @@ class MemoryStore {
     return [...this.posts.values()].filter((p) => p.kind === "short" && p.list && !p.hidden && p.createdAt < before).sort((a, b) => b.createdAt - a.createdAt).slice(0, limit).map((p) => ({ ...p }));
   }
   async setReports(id, n) { const p = this.posts.get(id); if (p) p.reports = n; }
-  async getAccountByApiKey(k) { for (const a of this.accounts.values()) if (a.apiKey === k) return { ...a }; return null; }
+  async getAccountByApiKey(h, raw) { for (const a of this.accounts.values()) if ((h && a.apiKeyH === h) || (raw && a.apiKey === raw)) return { ...a }; return null; }
   async getAccountByTg(id) { for (const a of this.accounts.values()) if (a.tg === id) return { ...a }; return null; }
   async adminReported() { return [...this.posts.values()].filter((p) => (p.reports || 0) > 0).sort((a, b) => (b.reports || 0) - (a.reports || 0)).slice(0, 200).map((p) => { const c = { ...p }; delete c.image; return c; }); }
   async purgeIdleShort(cutoff) { let n = 0; for (const p of [...this.posts.values()]) if (p.kind === "short" && (p.lastHit || p.createdAt || 0) < cutoff) { this.posts.delete(p._id); n++; } return n; }
@@ -154,12 +214,16 @@ class MemoryStore {
 }
 
 class MongoStore {
+  col(name) { this._cols = this._cols || {}; return this._cols[name] || (this._cols[name] = new MongoCol(this.db.collection(name))); }
+  async allAccounts(f, o) { return this.accounts.find(f || {}, { projection: { pw: 0 } }).skip(o && o.skip || 0).limit(Math.min(o && o.limit || 100, 1000)).toArray(); }
+  async countAccounts(f) { return this.accounts.countDocuments(f || {}); }
   constructor(uri, dbName, uri2) { this.uri = uri; this.dbName = dbName; this.uri2 = uri2 || ""; this.kind = "mongo"; }
   async init() {
     const { MongoClient } = require("mongodb");
     this.client = new MongoClient(this.uri, { serverSelectionTimeoutMS: 15000, maxPoolSize: 10 });
     await this.client.connect();
     const db = this.client.db(this.dbName);
+    this.db = db;
     this.posts = db.collection("posts"); this.sessions = db.collection("sessions"); this.reports = db.collection("reports"); this.uads = db.collection("user_ads");
     this.accounts = db.collection("accounts"); this.daily = db.collection("daily"); this.wd = db.collection("withdrawals");
     await this.posts.createIndex({ ownerHash: 1, createdAt: -1 });
@@ -198,6 +262,7 @@ class MongoStore {
       await c.createIndex({ reports: -1 }, { partialFilterExpression: { reports: { $gt: 0 } } });
     }
     await this.accounts.createIndex({ apiKey: 1 }, { unique: true, partialFilterExpression: { apiKey: { $type: "string" } } });
+    await this.accounts.createIndex({ apiKeyH: 1 }, { unique: true, partialFilterExpression: { apiKeyH: { $type: "string" } } });   // v51: hashed API key
     await this.accounts.createIndex({ tg: 1 }, { unique: true, partialFilterExpression: { tg: { $type: "number" } } });   // v50.3: ASB Links bot
     await this.uads.createIndex({ acct: 1, at: -1 }); await this.uads.createIndex({ status: 1, at: -1 });   // v50.4: advertiser
     this.uviews = db.collection("user_views");
@@ -229,6 +294,8 @@ class MongoStore {
     }
     return false;
   }
+  async setShort(id, set, unset) { const u = {}; if (set && Object.keys(set).length) u.$set = set; if (unset && unset.length) u.$unset = Object.fromEntries(unset.map((k) => [k, ""])); if (!u.$set && !u.$unset) return true; for (const c of this.PS) { const r = await c.updateOne({ _id: id }, u); if (r.matchedCount === 1) return true; } return false; }
+  async delShort(id) { for (const c of this.PS) { const r = await c.deleteOne({ _id: id, kind: "short" }); if (r.deletedCount) return true; } return false; }
   async setHidden(id, hidden) { for (const c of this.PS) { const r = await c.updateOne({ _id: id }, { $set: { hidden: !!hidden } }); if (r.matchedCount === 1) return true; } return false; }
   async incViews(id) { await this.posts.updateOne({ _id: id }, { $inc: { views: 1 } }); }
   async getSession(key) { return this.sessions.findOne({ _id: key }); }
@@ -282,7 +349,7 @@ class MongoStore {
     return (await this._all((c) => c.find({ kind: "short", list: true, hidden: { $ne: true }, createdAt: { $lt: before } }, { projection: { _id: 1, title: 1, acct: 1, clicks: 1, views: 1, createdAt: 1 } })
       .sort({ createdAt: -1 }).limit(limit).toArray())).sort((a, b) => b.createdAt - a.createdAt).slice(0, limit);
   }
-  async getAccountByApiKey(k) { return this.accounts.findOne({ apiKey: k }); }
+  async getAccountByApiKey(h, raw) { return (h && await this.accounts.findOne({ apiKeyH: h })) || (raw ? this.accounts.findOne({ apiKey: raw }) : null); }
   async getAccountByTg(id) { return this.accounts.findOne({ tg: id }); }
   async setReports(id, n) { for (const c of this.PS) { const r = await c.updateOne({ _id: id }, { $set: { reports: n } }); if (r.matchedCount) return; } }
   async adminReported() { return (await this._all((c) => c.find({ reports: { $gt: 0 } }, { projection: { image: 0 } }).sort({ reports: -1 }).limit(200).toArray())).sort((a, b) => b.reports - a.reports).slice(0, 200); }
@@ -391,4 +458,4 @@ class MongoStore {
 function createStore(cfg) {
   return cfg.MONGODB_URI ? new MongoStore(cfg.MONGODB_URI, cfg.MONGODB_DB, cfg.MONGODB_URI_2) : new MemoryStore();
 }
-module.exports = { createStore, MemoryStore, MongoStore, DAY, PAID };
+module.exports = { createStore, MemoryStore, MongoStore, DAY, PAID, matchOne };

@@ -4,14 +4,18 @@
   "private": true,
   "description": "ASB Upload Site - upload a photo/text, get a ?view=<id> link for the main app. Verified views (2 min unlock) are counted here.",
   "main": "server.js",
-  "engines": { "node": ">=18" },
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "start": "node server.js",
     "test": "node --test"
   },
   "dependencies": {
     "express": "^4.19.2",
+    "hash-wasm": "^4.13.0",
     "helmet": "^7.1.0",
-    "mongodb": "^6.8.0"
+    "mongodb": "^6.8.0",
+    "qrcode": "^1.5.4"
   }
 }

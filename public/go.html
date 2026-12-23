@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- Copyright by - @asbhaibsr -->
 <html lang="hi">
 <head>
 <meta charset="utf-8">
@@ -10,7 +11,7 @@
 <meta property="og:title" content="🔗 ASB Links — link kholne ke liye tap karo">
 <meta property="og:description" content="Ek chhota code likho aur aapka link khul jayega.">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/go.css?v=54">
+<link rel="stylesheet" href="/go.css?v=55">
 </head>
 <body>
 <div class="sky" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -33,6 +34,28 @@
 
   <div class="steps" id="steps" aria-label="Steps"></div>
 
+  <!-- v51: ad ki chetavani — koi ad dabana zaroori nahi -->
+  <section class="card warn" id="bwc">
+    <h2>⚠️ Before You Continue!</h2>
+    <p>Is page par ads ho sakte hain. <b>Kisi ad par click karna zaroori nahi hai</b> — aapka link sirf neeche ke button se khulta hai.</p>
+    <ul>
+      <li>Galti se ad khul jaye ya naya tab aa jaye to us tab ko <b>band karo</b> aur is tab par wapas aao.</li>
+      <li>Phone par: <b>Back</b> button dabao — ye page wahin milega, timer chalta rehta hai.</li>
+      <li>Koi page "virus mila", "inaam jeeta" ya app install bole — wo ad hai, use chhod do.</li>
+    </ul>
+  </section>
+
+  <!-- v51: password wala link -->
+  <section class="card step" id="spw" hidden>
+    <p class="kick">🔒 Password wala link</p>
+    <h1 id="pwt">Is link par password laga hai</h1>
+    <p class="mu">Link banane wale ne password rakha hai. Unse password lo aur yahan daalo.</p>
+    <label class="f" for="pwi">Password</label>
+    <input id="pwi" class="inp" type="password" maxlength="50" autocomplete="off">
+    <p class="err" id="epw" role="alert"></p>
+    <button type="button" class="btn" id="gopw">🔓 Kholo</button>
+  </section>
+
   <section class="card step" id="s1" aria-live="polite" hidden>
     <p class="kick" id="k1">Step 1</p>
     <h1 id="ttl">Aapka link taiyaar ho raha hai</h1>
@@ -40,6 +63,7 @@
     <div class="cap"><img id="capimg" alt="Captcha code" width="190" height="62"><button type="button" class="ghost" id="newcap" aria-label="Naya code">↻</button></div>
     <label class="f" for="ans">Code likho</label>
     <input id="ans" class="inp" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Jaise: K7MPQ">
+    <div id="tsw" hidden></div>
     <p class="err" id="e1" role="alert"></p>
     <button type="button" class="btn" id="go1" disabled>✅ Main robot nahi hoon · Aage</button>
   </section>
@@ -102,6 +126,6 @@
   </div>
 </div>
 <script type="application/json" id="cfg">__CFG__</script>
-<script src="/go.js?v=54" defer></script>
+<script src="/go.js?v=55" defer></script>
 </body>
 </html>
