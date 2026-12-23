@@ -25,4 +25,25 @@
     });
   }
   $("go").addEventListener("click", load);
+  /* v49: ₹40 unlock (ek phone, doosra account) — UPI app me UTR + rakam check karke hi Approve */
+  function loadUnlocks() {
+    $("e").textContent = ""; try { sessionStorage.setItem("asb_adm", $("k").value.trim()); } catch (e) {}
+    call("GET", "/api/admin/unlocks?status=pending").then(function (r) {
+      var L = $("list"); L.textContent = "";
+      if (!r || !r.ok) { $("e").textContent = "Key galat hai ya server me dikkat"; return; }
+      if (!r.rows.length) { L.appendChild(el("p", "empty", "Koi pending unlock request nahi")); return; }
+      r.rows.forEach(function (u) {
+        var c = el("div", "card"); c.style.marginTop = "12px";
+        c.appendChild(el("h3", null, "₹" + u.feeInr + " · UTR " + u.utr));
+        c.appendChild(el("p", "mu sm", u.email + " · " + new Date(u.at).toLocaleString("en-IN") + " · pehla account: " + (u.other || "—")));
+        var row = el("div", "acts"); row.style.display = "flex"; row.style.gap = "6px";
+        [["approved", "✅ Paisa mila — kholo"], ["rejected", "❌ Nahi mila"]].forEach(function (x) {
+          var b = el("button", "btn sm" + (x[0] === "approved" ? " green" : " ghost"), x[1]);
+          b.addEventListener("click", function () { b.disabled = true; call("POST", "/api/admin/unlocks/" + u._id, { status: x[0] }).then(function (o) { b.disabled = false; if (o && o.ok) loadUnlocks(); else alert("Nahi hua"); }); });
+          row.appendChild(b); });
+        c.appendChild(row); L.appendChild(c);
+      });
+    });
+  }
+  $("gu").addEventListener("click", loadUnlocks);
 })();

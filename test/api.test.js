@@ -146,3 +146,28 @@ test("login pass: no pass -> not counted; valid pass counts once per user", asyn
     assert.equal(re_.json.counted, false);
   } finally { server.close(); main.close(); }
 }, { timeout: 60000 });
+
+test("v49: ek phone se doosre account ka withdraw band, ₹40 UTR + admin approve se khulta hai", async () => {
+  const { call, server, store } = await boot();
+  try {
+    const dev = { "x-dev": "a".repeat(24), "x-forwarded-for": "7.7.7.7" };
+    const A = await call("POST", "/api/auth/signup", { body: { email: "a@x.com", password: "secret1", agree: true }, headers: dev });
+    const Bq = await call("POST", "/api/auth/signup", { body: { email: "b@x.com", password: "secret1", agree: true }, headers: dev });
+    const ha = { ...dev, authorization: "Bearer " + A.json.token }, hb = { ...dev, authorization: "Bearer " + Bq.json.token };
+    await call("GET", "/api/me/withdrawals", { headers: ha }); await call("GET", "/api/me/withdrawals", { headers: hb });   // dono ka phone note
+    await store.createWithdrawal({ _id: "w1aaaaaaaa", acct: A.json.me.id, usd: 5, status: "pending", at: Date.now() - 1000 });
+    await store.updateAccount(Bq.json.me.id, { pay: { method: "upi", id: "b@upi" } });
+    const w = await call("POST", "/api/me/withdrawals", { body: { usd: 5 }, headers: hb });
+    assert.equal(w.status, 403); assert.equal(w.json.error, "phone_lock"); assert.equal(w.json.lock.feeInr, 40);
+    const bad = await call("POST", "/api/me/unlock", { body: { utr: "12" }, headers: hb }); assert.equal(bad.json.error, "bad_utr");
+    const u = await call("POST", "/api/me/unlock", { body: { utr: "412345678901" }, headers: hb }); assert.equal(u.json.ok, true);
+    const again = await call("POST", "/api/me/unlock", { body: { utr: "412345678902" }, headers: hb }); assert.equal(again.json.error, "unlock_pending");
+    const no = await call("GET", "/api/admin/unlocks?status=pending", { headers: { "x-admin-key": "wrong" } }); assert.equal(no.status, 403);
+    const list = await call("GET", "/api/admin/unlocks?status=pending", { headers: { "x-admin-key": "adm" } }); assert.equal(list.json.rows.length, 1);
+    const ok = await call("POST", "/api/admin/unlocks/" + list.json.rows[0]._id, { body: { status: "approved" }, headers: { "x-admin-key": "adm" } }); assert.equal(ok.json.ok, true);
+    const w2 = await call("POST", "/api/me/withdrawals", { body: { usd: 5 }, headers: hb });
+    assert.notEqual(w2.json.error, "phone_lock");          // ab normal rules (balance) lagte hain
+    const wa = await call("POST", "/api/me/withdrawals", { body: { usd: 5 }, headers: ha });
+    assert.notEqual(wa.json.error, "phone_lock");          // pehle withdraw wala account free
+  } finally { server.close(); }
+});

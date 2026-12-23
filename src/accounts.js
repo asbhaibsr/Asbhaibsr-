@@ -29,12 +29,34 @@ function mount(app, store, cfg, h) {
   const rlWd = limiter({ windowMs: 3600e3, max: 6, key: (r) => "wd|" + ipOf(r) });
   const tokenFor = (a) => S.sign({ t: "a", a: a._id, exp: Date.now() + TOKEN_MS });
   const acctOf = (req) => { const m = /^Bearer\s+(.+)$/.exec(String(req.get("authorization") || "")); const t = m ? S.verify(m[1]) : null; return t && t.t === "a" && typeof t.a === "string" ? t.a : ""; };
+  const DEV_RE = /^[a-f0-9]{24}$/, devSeen = new Map();
+  const devOf = (req) => { const d = String(req.get("x-dev") || "").toLowerCase(); return DEV_RE.test(d) ? d : ""; };
   async function need(req, res) {
     const id = acctOf(req); const a = id ? await store.getAccount(id) : null;
     if (!a) { res.status(401).json({ ok: false, error: "login_required" }); return null; }
     if (a.banned) { res.status(403).json({ ok: false, error: "banned" }); return null; }
     touch(a._id, "");
+    const dev = devOf(req);       // v49: kis phone / browser se account chala (ek phone = ek free withdraw)
+    if (dev && devSeen.get(a._id + "|" + dev) !== 1) {
+      if (devSeen.size > 50000) devSeen.clear(); devSeen.set(a._id + "|" + dev, 1);
+      try { await store.addDev(a._id, dev); a.devs = (a.devs || []).concat([dev]); } catch (e) { console.error("addDev", e); }
+    }
     return a;
+  }
+  // v49: is phone se pehle kisi doosre account ka withdraw ho chuka -> is account ka withdraw band (₹40 + UTR -> admin approve se khulta hai)
+  async function phoneLock(a) {
+    if (!cfg.PHONE_WD_LOCK || a.wdUnlock) return null;
+    let lock = a.wdLock || null;
+    if (!lock) {
+      const devs = [...new Set(a.devs || [])]; if (!devs.length) return null;
+      const sibs = await store.acctsWithDevs(devs, a._id); if (!sibs.length) return null;
+      const other = await store.firstWithdrawal(sibs); if (!other) return null;
+      const mine = await store.firstWithdrawal([a._id]); if (mine && mine.at <= other.at) return null;
+      lock = { at: Date.now(), other: other.acct };
+      await store.updateAccount(a._id, { wdLock: lock });
+    }
+    const last = await store.lastUnlock(a._id);
+    return { feeInr: cfg.UNLOCK_FEE_INR, upi: cfg.UNLOCK_UPI, qr: "/img/unlock_qr.png", req: last ? last.status : "" };
   }
   const pub = (a) => ({ id: a._id, email: a.email, name: a.name || "", createdAt: a.createdAt, pay: a.pay || null, ref: a._id });
   async function claim(req, a) {         // purane (bina account) links isi account me jod do
@@ -136,6 +158,8 @@ function mount(app, store, cfg, h) {
   });
   app.post("/api/me/withdrawals", rlWd, jsonBody, async (req, res) => {
     const a = await need(req, res); if (!a) return;
+    const lock = await phoneLock(a);
+    if (lock) return res.status(403).json({ ok: false, error: "phone_lock", lock });
     if (!a.pay || !METHODS[a.pay.method]) return res.status(400).json({ ok: false, error: "set_payment" });
     const m = await money(a), usd = r6(Number((req.body || {}).usd || 0));
     if (!(usd > 0)) return res.status(400).json({ ok: false, error: "bad_amount" });
@@ -146,6 +170,22 @@ function mount(app, store, cfg, h) {
     const w = { _id: newId(9), acct: a._id, email: a.email, usd, method: a.pay.method, payId: a.pay.id, status: "pending", at: Date.now(), doneAt: null, note: "" };
     await store.createWithdrawal(w);
     res.json({ ok: true, row: wdPub(w), money: await money(a) });
+  });
+
+  // ---------- v49: ₹40 unlock (UTR) ----------
+  const UTR_RE = /^[A-Z0-9]{10,30}$/;
+  const rlUl = limiter({ windowMs: 3600e3, max: 10, key: (r) => "ul|" + ipOf(r) });
+  app.post("/api/me/unlock", rlUl, jsonBody, async (req, res) => {
+    const a = await need(req, res); if (!a) return;
+    const utr = String((req.body || {}).utr || "").replace(/[\s-]/g, "").toUpperCase().slice(0, 40);
+    if (!UTR_RE.test(utr)) return res.status(400).json({ ok: false, error: "bad_utr" });
+    if (a.wdUnlock || !a.wdLock) return res.status(400).json({ ok: false, error: "not_locked" });
+    const last = await store.lastUnlock(a._id);
+    if (last && last.status === "pending") return res.status(400).json({ ok: false, error: "unlock_pending" });
+    if (await store.countUnlocksSince(a._id, Date.now() - 86400000) >= 5) return res.status(429).json({ ok: false, error: "too_many_requests" });
+    try { await store.createUnlock({ _id: newId(9), acct: a._id, email: a.email, utr, feeInr: cfg.UNLOCK_FEE_INR, upi: cfg.UNLOCK_UPI, other: (a.wdLock || {}).other || "", status: "pending", at: Date.now() }); }
+    catch (e) { if (e && e.code === 11000) return res.status(400).json({ ok: false, error: "utr_used" }); console.error("unlock", e); return res.status(500).json({ ok: false, error: "server" }); }
+    res.json({ ok: true });
   });
 
   // ---------- public numbers (landing page) ----------
@@ -159,7 +199,25 @@ function mount(app, store, cfg, h) {
   });
 
   // ---------- admin: payouts ----------
-  const isAdmin = (req) => cfg.ADMIN_KEY && String(req.get("x-admin-key") || "") === cfg.ADMIN_KEY;
+  const isAdmin = (req) => {       // v49: barabar time me compare (key andaze se na nikle)
+    if (!cfg.ADMIN_KEY) return false;
+    const a = crypto.createHash("sha256").update(String(req.get("x-admin-key") || "")).digest(), b = crypto.createHash("sha256").update(cfg.ADMIN_KEY).digest();
+    return crypto.timingSafeEqual(a, b);
+  };
+  app.get("/api/admin/unlocks", async (req, res) => {
+    if (!isAdmin(req)) return res.status(403).json({ ok: false });
+    const st = ["pending", "approved", "rejected"].includes(String(req.query.status)) ? String(req.query.status) : "";
+    res.json({ ok: true, rows: await store.adminUnlocks(st) });
+  });
+  app.post("/api/admin/unlocks/:id", jsonBody, async (req, res) => {
+    if (!isAdmin(req)) return res.status(403).json({ ok: false });
+    const st = String((req.body || {}).status || "");
+    if (!WD_ID.test(req.params.id) || !["approved", "rejected"].includes(st)) return res.status(400).json({ ok: false });
+    const u = await store.setUnlock(req.params.id, "pending", { status: st, doneAt: Date.now() });
+    if (!u) return res.json({ ok: false, error: "already" });
+    if (st === "approved") await store.updateAccount(u.acct, { wdUnlock: true, wdUnlockAt: Date.now() });
+    res.json({ ok: true });
+  });
   app.get("/api/admin/withdrawals", async (req, res) => {
     if (!isAdmin(req)) return res.status(403).json({ ok: false });
     const st = STATUSES.includes(String(req.query.status)) ? String(req.query.status) : "";

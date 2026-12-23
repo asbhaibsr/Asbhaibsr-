@@ -47,6 +47,10 @@ function load(over = {}) {
     ALLOW_IMAGE_UPLOAD: String(e.ALLOW_IMAGE_UPLOAD || "false").toLowerCase() === "true",
     // v15: itne din account / dashboard na khola to us user ke saare link (post) hat jaate hain — kamai (views) account me bachi rehti hai
     INACTIVE_DAYS: num(e.INACTIVE_DAYS, 21),
+    // v49: ek phone se sirf ek account ka withdraw free; doosre account ka withdraw ₹40 (UPI + UTR, admin approve) se khulta hai
+    PHONE_WD_LOCK: String(e.PHONE_WD_LOCK || "true").toLowerCase() !== "false",
+    UNLOCK_FEE_INR: num(e.UNLOCK_FEE_INR, 40),
+    UNLOCK_UPI: String(e.UNLOCK_UPI || "8272866881@fam").trim(),
   };
 }
 module.exports = { load, originOf };

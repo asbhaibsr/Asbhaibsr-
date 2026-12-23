@@ -18,8 +18,19 @@
   function tok() { try { return localStorage.getItem(TOK) || ""; } catch (e) { return ""; } }
   function setTok(v) { try { if (v) localStorage.setItem(TOK, v); else localStorage.removeItem(TOK); } catch (e) {} }
   function owner() { try { return localStorage.getItem(OWNER_KEY) || ""; } catch (e) { return ""; } }
+  /* v49: phone / browser ki pehchan — localStorage + cookie (ek mit jaye to doosre se wapas). Ek phone = ek free withdraw */
+  function devId() {
+    var v = "", re = /^[a-f0-9]{24}$/;
+    try { v = localStorage.getItem("asb_dev") || ""; } catch (e) {}
+    if (!re.test(v)) { var m = (document.cookie || "").match(/(?:^|;\s*)asb_dev=([a-f0-9]{24})/); v = m ? m[1] : ""; }
+    if (!re.test(v)) { var a = new Uint8Array(12); crypto.getRandomValues(a); v = ""; for (var i = 0; i < a.length; i++) v += ("0" + a[i].toString(16)).slice(-2); }
+    try { localStorage.setItem("asb_dev", v); } catch (e) {}
+    try { document.cookie = "asb_dev=" + v + "; Max-Age=315360000; Path=/; SameSite=Lax" + (location.protocol === "https:" ? "; Secure" : ""); } catch (e) {}
+    return v;
+  }
+  var DEV = devId();
   function api(method, path, body) {
-    var hd = { "Content-Type": "application/json" }, t = tok(), o = owner();
+    var hd = { "Content-Type": "application/json", "X-Dev": DEV }, t = tok(), o = owner();
     if (t) hd.Authorization = "Bearer " + t; if (o) hd["X-Owner-Id"] = o;
     return fetch(path, { method: method, headers: hd, body: body ? JSON.stringify(body) : undefined, cache: "no-store" })
       .then(function (r) { return r.json().catch(function () { return { ok: false, error: "server" }; }).then(function (j) { j._st = r.status; if (r.status === 401 && t && path.indexOf("/api/me") === 0) { setTok(""); ME = null; route(); } return j; }); })
@@ -51,6 +62,8 @@
     set_payment: "Pehle Withdrawal Settings me payment method daalo", below_min: "Itne kam par withdraw nahi hota", low_balance: "Itna balance nahi hai", too_many_pending: "Pehle wali 2 request abhi pending hain",
     bad_pay_id: "Payment ID sahi daalo", bad_method: "Method chuno", wrong_password: "Purana password galat hai", banned: "Account band hai — support se baat karo", login_required: "Pehle login karo",
     image_too_big: "Photo bahut badi hai", bad_image: "Sirf JPG / PNG / WEBP photo", empty: "Kuch likho ya link daalo", bad_link: "Link sahi nahi — https:// se shuru karo",
+    phone_lock: "Is phone se pehle doosre account ka withdraw ho chuka hai", bad_utr: "UTR sahi daalo (12 ank)", utr_used: "Ye UTR pehle hi use ho chuka hai",
+    unlock_pending: "Aapki request pehle se check ho rahi hai", not_locked: "Withdraw pehle se khula hai",
     bad_photo_link: "Photo link https:// wala hona chahiye", photo_link_only: "Photo seedha upload nahi hoti — photo ka link daalo", text_too_long: "Text bahut lamba hai", bad_amount: "Amount sahi daalo" };
   function em(r) { return ERR[r && r.error] || (r && r.error) || "Kuch gadbad hui"; }
   try { var rf = new URLSearchParams(location.search).get("ref"); if (rf && /^[A-Za-z0-9_-]{6,32}$/.test(rf)) localStorage.setItem(REF_KEY, rf); } catch (e) {}
@@ -317,9 +330,32 @@
     }
     reqB.addEventListener("click", function () {
       err.textContent = ""; var v = Number(amt.value); if (!(v > 0)) { err.textContent = "Amount daalo"; return; }
-      reqB.disabled = true; api("POST", "/api/me/withdrawals", { usd: v }).then(function (r) { reqB.disabled = false; if (!r || !r.ok) { err.textContent = em(r) + (r && r.min ? " (min $" + r.min + ")" : ""); return; } amt.value = ""; toast("✅ Request bhej di — 24–48 ghante me payment"); load(); });
+      reqB.disabled = true; api("POST", "/api/me/withdrawals", { usd: v }).then(function (r) { reqB.disabled = false; if (r && r.error === "phone_lock") { lockBox(r.lock || {}); return; } if (!r || !r.ok) { err.textContent = em(r) + (r && r.min ? " (min $" + r.min + ")" : ""); return; } amt.value = ""; toast("✅ Request bhej di — 24–48 ghante me payment"); load(); });
     });
     load();
+  }
+  /* v49: ek phone se doosre account ka withdraw — wajah + ₹40 QR + UTR (admin check karke kholta hai) */
+  function lockBox(L) {
+    var old = document.querySelector(".shs3"); if (old) old.remove();
+    var close = function () { bg.remove(); }, fee = L.feeInr || 40;
+    var bg = h("div", { class: "shs3", on: { click: function (e) { if (e.target === bg) close(); } } });
+    var box = h("div", { class: "shs3b" }, h("b", null, "📱 Is phone se withdraw ho chuka hai"),
+      h("small", null, "Ek phone par sirf EK account ka withdraw free hai. Is phone se pehle doosre account ka withdraw ho chuka hai, isliye is account ka withdraw band hai."));
+    if (L.req === "pending") { add(box, [h("p", { class: "mu" }, "⏳ Aapki ₹" + fee + " wali request check ho rahi hai. Approve hote hi withdraw khul jayega."), h("button", { class: "btn full ghost", on: { click: close } }, "Theek hai")]); bg.appendChild(box); document.body.appendChild(bg); return; }
+    var inp = h("input", { class: "inp", type: "text", inputmode: "numeric", maxlength: "30", placeholder: "UTR — 412345678901" }), er = h("p", { class: "err" });
+    var qr = h("img", { src: (L.qr || "/img/unlock_qr.png") + "?v=49", alt: "UPI QR" }); qr.style.cssText = "display:block;width:210px;max-width:70vw;margin:8px auto;border-radius:12px;background:#fff";
+    var sb = h("button", { class: "btn full", on: { click: function () {
+      var v = String(inp.value || "").replace(/[\s-]/g, "").toUpperCase(); if (!/^[A-Z0-9]{10,30}$/.test(v)) { er.textContent = ERR.bad_utr; return; }
+      sb.disabled = true; er.textContent = "";
+      api("POST", "/api/me/unlock", { utr: v }).then(function (r) { sb.disabled = false; if (!r || !r.ok) { er.textContent = em(r); return; } close(); toast("📨 Request admin ko chali gayi — check hote hi withdraw khulega"); });
+    } } }, "📨 Request bhejo");
+    add(box, [h("p", { class: "mu sm" }, "Kholna hai? Ek baar ₹" + fee + " bhejo (doosre account ka unlock charge). Uske baad withdraw ke normal rules pehle jaise."),
+      L.req === "rejected" ? h("p", { class: "err" }, "❌ Pichli request nahi maani gayi — sahi UTR ke saath dobara bhejo.") : null,
+      qr, L.upi ? h("p", { class: "mu sm" }, "UPI: ", h("b", null, L.upi), " ", h("button", { class: "btn sm ghost", on: { click: function () { copy(L.upi, "UPI ID copy ho gaya ✅"); } } }, "Copy")) : null,
+      h("p", { class: "mu sm" }, "1) QR scan karke ₹" + fee + " bhejo  2) UPI app se UTR / Ref no. (12 ank) copy karo  3) Neeche daalo"),
+      inp, er, sb, h("p", { class: "mu sm" }, "🔒 Paisa sirf isi QR / UPI par bhejo. Koi aur ASB ke naam se paise maange to mat dena."),
+      h("button", { class: "btn full ghost", on: { click: close } }, "Baad me")]);
+    bg.appendChild(box); document.body.appendChild(bg);
   }
   function wcard(ic, bg, valEl, label, cls, tagTxt) { var i = h("div", { class: "ic" }, ic); i.style.width = "60px"; i.style.height = "60px"; i.style.borderRadius = "16px"; i.style.display = "grid"; i.style.placeItems = "center"; i.style.fontSize = "1.5rem"; i.style.background = bg;
     return h("div", { class: "box wc" }, i, h("span", { class: "st " + cls }, tagTxt), valEl, h("small", { class: "mu" }, label)); }

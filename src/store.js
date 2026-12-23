@@ -102,6 +102,15 @@ class MemoryStore {
   }
   async adminWithdrawals(status) { return [...this.wd.values()].filter((w) => !status || w.status === status).sort((a, b) => b.at - a.at).slice(0, 200); }
   async setWithdrawal(id, set) { const w = this.wd.get(id); if (!w) return false; Object.assign(w, set); return true; }
+  // v49: ek phone (device id) = ek free withdraw; doosre account ka ₹40 unlock
+  async addDev(acct, dev) { const a = this.accounts.get(acct); if (!a) return; a.devs = a.devs || []; if (!a.devs.includes(dev)) a.devs.push(dev); }
+  async acctsWithDevs(devs, not) { return [...this.accounts.values()].filter((a) => a._id !== not && (a.devs || []).some((d) => devs.includes(d))).map((a) => a._id); }
+  async firstWithdrawal(accts) { return [...this.wd.values()].filter((w) => accts.includes(w.acct) && PAID.includes(w.status)).sort((a, b) => a.at - b.at)[0] || null; }
+  async createUnlock(doc) { this.ul = this.ul || new Map(); for (const u of this.ul.values()) if (u.utr === doc.utr) { const e = new Error("dup"); e.code = 11000; throw e; } this.ul.set(doc._id, { ...doc }); return doc; }
+  async lastUnlock(acct) { return [...(this.ul || new Map()).values()].filter((u) => u.acct === acct).sort((a, b) => b.at - a.at)[0] || null; }
+  async countUnlocksSince(acct, since) { return [...(this.ul || new Map()).values()].filter((u) => u.acct === acct && u.at >= since).length; }
+  async adminUnlocks(status) { return [...(this.ul || new Map()).values()].filter((u) => !status || u.status === status).sort((a, b) => b.at - a.at).slice(0, 200); }
+  async setUnlock(id, from, set) { const u = (this.ul || new Map()).get(id); if (!u || u.status !== from) return null; const old = { ...u }; Object.assign(u, set); return old; }
   async publicStats() {
     let views = 0; for (const p of this.posts.values()) views += p.views || 0;
     return { views, posts: this.posts.size, creators: this.accounts.size };
@@ -129,6 +138,11 @@ class MongoStore {
     await this.daily.createIndex({ acct: 1, day: 1 });
     await this.wd.createIndex({ acct: 1, at: -1 });
     await this.wd.createIndex({ status: 1, at: -1 });
+    this.ul = db.collection("unlocks");                   // v49: ₹40 withdraw unlock (UTR) requests
+    await this.accounts.createIndex({ devs: 1 });
+    await this.ul.createIndex({ utr: 1 }, { unique: true });
+    await this.ul.createIndex({ acct: 1, at: -1 });
+    await this.ul.createIndex({ status: 1, at: -1 });
     this.uviews = db.collection("user_views");
     await this.uviews.createIndex({ uid: 1, at: -1 });
     await this.uviews.createIndex({ viewId: 1 });
@@ -233,6 +247,14 @@ class MongoStore {
   }
   async adminWithdrawals(status) { return this.wd.find(status ? { status } : {}).sort({ at: -1 }).limit(200).toArray(); }
   async setWithdrawal(id, set) { const r = await this.wd.updateOne({ _id: id }, { $set: set }); return r.matchedCount === 1; }
+  async addDev(acct, dev) { await this.accounts.updateOne({ _id: acct }, { $addToSet: { devs: dev } }); }
+  async acctsWithDevs(devs, not) { return (await this.accounts.find({ devs: { $in: devs }, _id: { $ne: not } }, { projection: { _id: 1 } }).limit(50).toArray()).map((a) => a._id); }
+  async firstWithdrawal(accts) { return this.wd.find({ acct: { $in: accts }, status: { $in: PAID } }).sort({ at: 1 }).limit(1).next(); }
+  async createUnlock(doc) { await this.ul.insertOne(doc); return doc; }
+  async lastUnlock(acct) { return this.ul.find({ acct }).sort({ at: -1 }).limit(1).next(); }
+  async countUnlocksSince(acct, since) { return this.ul.countDocuments({ acct, at: { $gte: since } }); }
+  async adminUnlocks(status) { return this.ul.find(status ? { status } : {}).sort({ at: -1 }).limit(200).toArray(); }
+  async setUnlock(id, from, set) { const r = await this.ul.findOneAndUpdate({ _id: id, status: from }, { $set: set }); return r && r.value !== undefined ? r.value : r; }
   async publicStats() {
     const r = await this.posts.aggregate([{ $group: { _id: null, v: { $sum: "$views" }, n: { $sum: 1 } } }]).toArray();
     return { views: r.length ? r[0].v || 0 : 0, posts: r.length ? r[0].n : 0, creators: await this.accounts.estimatedDocumentCount() };
