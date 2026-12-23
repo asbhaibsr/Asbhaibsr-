@@ -314,11 +314,16 @@
       if (!j || !j.on) return;                                     // Google band = email form seedha dikhta hai
       gw.hidden = false; emw.hidden = true; emT.hidden = false;
       if (!j.gis || !j.cid) return gRedirectBtn();
-      var go2 = function () { try { google.accounts.id.initialize({ client_id: j.cid, callback: function (x) { if (x && x.credential) gSend(x.credential); }, ux_mode: "popup", auto_select: false, cancel_on_tap_outside: true, itp_support: true });
+      /* v62: "redirect" tareeka — account chunne ke baad Google seedha hamari site par wapas bhejta hai (phone par popup atak jaata tha) */
+      var gOpt = null;
+      var go2 = function () { try { var o = { client_id: j.cid, auto_select: false, cancel_on_tap_outside: true, itp_support: true };
+          if (gOpt && gOpt.login_uri) { o.ux_mode = "redirect"; o.login_uri = gOpt.login_uri; o.nonce = gOpt.nonce; } else { o.ux_mode = "popup"; o.callback = function (x) { if (x && x.credential) gSend(x.credential); }; }
+          google.accounts.id.initialize(o);
           var w = Math.min(400, Math.max(220, Math.floor(gHost.getBoundingClientRect().width || 320)));
           google.accounts.id.renderButton(gHost, { type: "standard", theme: "filled_blue", size: "large", text: mode === "signup" ? "signup_with" : "continue_with", shape: "pill", logo_alignment: "center", width: w }); } catch (e) { gRedirectBtn(); } };
-      if (window.google && google.accounts && google.accounts.id) return go2();
-      var sc = document.createElement("script"); sc.src = "https://accounts.google.com/gsi/client"; sc.async = true; sc.onload = go2; sc.onerror = function () { if (j.on && GOKR(j)) gRedirectBtn(); else { gw.hidden = true; emw.hidden = false; emT.hidden = true; } }; document.head.appendChild(sc);
+      var load2 = function () { if (window.google && google.accounts && google.accounts.id) return go2();
+      var sc = document.createElement("script"); sc.src = "https://accounts.google.com/gsi/client"; sc.async = true; sc.onload = go2; sc.onerror = function () { if (j.on && GOKR(j)) gRedirectBtn(); else { gw.hidden = true; emw.hidden = false; emT.hidden = true; } }; document.head.appendChild(sc); };
+      api("POST", "/api/auth/google/nonce", { ref: gref }).then(function (n) { if (n && n.ok && n.nonce && /^https:\/\//.test(n.login_uri || "")) gOpt = n; load2(); }, function () { load2(); });
     }).catch(function () {});
     function GOKR(j) { return !!j.redirect; }
     var form = h("form", { class: "acard", on: { submit: function (e) { e.preventDefault(); go_(); } } },

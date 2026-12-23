@@ -25,6 +25,9 @@ function createApp(store, cfg) {
   app.set("trust proxy", cfg.TRUST_PROXY);
   app.use(helmet({
     crossOriginResourcePolicy: { policy: "cross-origin" },   // main app (other origin) must be able to show the image
+    // v62: Google login ka popup wapas site se baat kar sake (same-origin isse rok deta tha) + Google ko site ka origin dikhe
+    crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" },
+    referrerPolicy: { policy: "strict-origin-when-cross-origin" },
     contentSecurityPolicy: { directives: {
       // v59: "Google se login" ka button (sirf accounts.google.com — aur kuch nahi)
       // v61: Google ka button apne style andar likhta hai (inline style) — bina 'unsafe-inline' (sirf style, script nahi) wo bada / toota dikhta tha
@@ -95,6 +98,7 @@ function createApp(store, cfg) {
   app.use(["/api/me", "/api/auth", "/api/admin"], (req, res, next) => {
     if (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") return next();
     const o = req.get("origin"); if (!o) return next();
+    if (o === "https://accounts.google.com" && req.originalUrl.split("?")[0] === "/api/auth/google/cb") return next();   // v62: Google ka wapas bhejna (nonce se jaancha jaata hai)
     let host = ""; try { host = new URL(o).host; } catch (e) {}
     if (host && (host === req.get("host") || cfg.ALLOWED_ORIGINS.has(o))) return next();
     return res.status(403).json({ ok: false, error: "bad_origin" });

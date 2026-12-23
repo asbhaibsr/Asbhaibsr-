@@ -123,9 +123,10 @@ function mount(app, store, cfg, h) {
   // Flow: /api/auth/google/start -> Google -> /api/auth/google/cb (server khud Google se code badalta hai) -> /#/g/<ek-baar-ka-code> -> /api/auth/google/finish
   const GOK = () => !!(cfg.GOOGLE_CLIENT_ID && cfg.GOOGLE_CLIENT_SECRET && /^https:\/\//.test(cfg.PUBLIC_URL || ""));
   const GCB = () => cfg.PUBLIC_URL + "/api/auth/google/cb";
+  const GCBX = () => (cfg.PUBLIC_URL0 || cfg.PUBLIC_URL) + "/api/auth/google/cb";       // v62: Google Console me yahi address register hai
   const GONE = new Map();          // ek-baar-ka code -> { a, tfa, exp, n }
   const rlG = limiter({ windowMs: 10 * 60e3, max: 30, key: (r) => "g|" + ipOf(r) });
-  const ck = (req, k) => { const m = new RegExp("(?:^|;\\s*)" + k + "=([A-Za-z0-9_-]{10,80})").exec(String(req.headers.cookie || "")); return m ? m[1] : ""; };
+  const ck = (req, k) => { const m = new RegExp("(?:^|;\\s*)" + k + "=([A-Za-z0-9_-]{6,80})").exec(String(req.headers.cookie || "")); return m ? m[1] : ""; };
   const gBack = (res, msg) => res.redirect(302, "/#/login?g=" + encodeURIComponent(msg));
   /* Google ke claims se account: same email = wahi account; naya ho to banao */
   async function gAccount(req, c, ref) {
@@ -223,6 +224,31 @@ function mount(app, store, cfg, h) {
       GONE.set(one, { a: a._id, tfa: AX.twofaOn(a), exp: Date.now() + 5 * 60e3, n: 0, own: st.own, fresh });
       res.redirect(302, "/#/g/" + one);
     } catch (e) { console.error("google login", e); gBack(res, "server"); }
+  });
+  /* v62: Google button "redirect" tareeka (phone par popup ki jagah) — Google is address par POST karta hai (credential).
+     Wahi address jo Google Console me "Authorized redirect URI" hai. Nonce cookie se pakka ki ye login isi browser ne shuru kiya. */
+  const formBody = require("express").urlencoded({ extended: false, limit: "16kb" });
+  app.post("/api/auth/google/cb", rlG, formBody, async (req, res) => {
+    try {
+      const b = req.body || {}; const n = ck(req, "asbgn");
+      const c = await gVerify(String(b.credential || ""));
+      if (!c) return gBack(res, "google");
+      if (!n || c.nonce !== n) return gBack(res, "state");
+      res.set("Set-Cookie", "asbgn=; Path=/api/auth/google; Max-Age=0; HttpOnly; Secure; SameSite=None");
+      const rr = String(ck(req, "asbgr") || ""); const ref = /^[A-Za-z0-9_-]{6,32}$/.test(rr) ? rr : "";
+      const ga = await gAccount(req, c, ref); if (ga.error) return gBack(res, ga.error);
+      const one = crypto.randomBytes(24).toString("base64url");
+      if (GONE.size > 5000) for (const [k, v] of GONE) if (v.exp < Date.now()) GONE.delete(k);
+      GONE.set(one, { a: ga.a._id, tfa: AX.twofaOn(ga.a), exp: Date.now() + 5 * 60e3, n: 0, own: "", fresh: ga.fresh });
+      res.redirect(303, "/#/g/" + one);
+    } catch (e) { console.error("google cb post", e); gBack(res, "server"); }
+  });
+  /* nonce: button banne se pehle — HttpOnly cookie (Google ke POST ke saath wapas aati hai: SameSite=None) */
+  app.post("/api/auth/google/nonce", rlG, jsonBody, (req, res) => {
+    const n = crypto.randomBytes(18).toString("base64url"); const ref = /^[A-Za-z0-9_-]{6,32}$/.test(String((req.body || {}).ref || "")) ? String(req.body.ref) : "";
+    res.set("Cache-Control", "no-store").append("Set-Cookie", "asbgn=" + n + "; Path=/api/auth/google; Max-Age=900; HttpOnly; Secure; SameSite=None");
+    if (ref) res.append("Set-Cookie", "asbgr=" + ref + "; Path=/api/auth/google; Max-Age=900; HttpOnly; Secure; SameSite=None");
+    res.json({ ok: true, nonce: n, login_uri: GCBX() });
   });
   app.post("/api/auth/google/finish", rlAuth, jsonBody, async (req, res) => {
     try {

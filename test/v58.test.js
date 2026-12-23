@@ -92,3 +92,23 @@ test("v60 SEO: purana Cloudflare Worker (sirf CF-Worker header) bhi asli domain"
     assert.match((await call("GET", "/robots.txt", { host: "weak-x.cloud.mistral.run", "cf-worker": "asbrewards.online" })).text, /Allow: \//);
   } finally { server.close(); }
 });
+
+test("v62: Google redirect tareeka — Google ka POST wapas site par, nonce zaroori; popup ke liye COOP", async () => {
+  const crypto = require("crypto"); const { privateKey, publicKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 }); const jwk = publicKey.export({ format: "jwk" });
+  const prevFetch = global.fetch;
+  global.fetch = async (url, opt) => { if (String(url) === "https://www.googleapis.com/oauth2/v3/certs") return new Response(JSON.stringify({ keys: [{ ...jwk, kid: "k1" }] }), { headers: { "content-type": "application/json" } }); return prevFetch(url, opt); };
+  const sign = (c) => { const hd = b64({ alg: "RS256", kid: "k1" }), p = b64(c); return hd + "." + p + "." + crypto.sign("RSA-SHA256", Buffer.from(hd + "." + p), privateKey).toString("base64url"); };
+  const { server, call } = await boot({ GOOGLE_CLIENT_SECRET: "" });
+  const post = (p, body, headers) => new Promise((ok, no) => { const d = new URLSearchParams(body).toString(); const rq = require("http").request({ host: "127.0.0.1", port: server.address().port, path: p, method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", "content-length": Buffer.byteLength(d), ...headers } }, (r) => { let tx = ""; r.on("data", (c) => (tx += c)); r.on("end", () => ok({ status: r.statusCode, h: r.headers, text: tx })); }); rq.on("error", no); rq.write(d); rq.end(); });
+  try {
+    const home = await call("GET", "/"); assert.equal(home.h["cross-origin-opener-policy"], "same-origin-allow-popups"); assert.equal(home.h["referrer-policy"], "strict-origin-when-cross-origin");
+    const n = await call("POST", "/api/auth/google/nonce", {}, { ref: "" }); assert.ok(n.json.ok && n.json.nonce); assert.equal(n.json.login_uri, "https://up.example.com/api/auth/google/cb");
+    const cookie = [].concat(n.h["set-cookie"]).map((x) => x.split(";")[0]).join("; "); assert.match(String(n.h["set-cookie"]), /SameSite=None/);
+    const good = { iss: "https://accounts.google.com", aud: "cid.apps.googleusercontent.com", exp: Date.now() / 1000 + 600, sub: "r1", email: "red@gmail.com", email_verified: true, nonce: n.json.nonce };
+    const noCk = await post("/api/auth/google/cb", { credential: sign(good) }, { origin: "https://accounts.google.com" }); assert.match(noCk.h.location, /g=state/, "nonce cookie ke bina nahi");
+    const bad = await post("/api/auth/google/cb", { credential: sign({ ...good, nonce: "other" }) }, { origin: "https://accounts.google.com", cookie }); assert.match(bad.h.location, /g=state/);
+    const ok = await post("/api/auth/google/cb", { credential: sign(good) }, { origin: "https://accounts.google.com", cookie }); assert.equal(ok.status, 303); const m = /^\/#\/g\/([A-Za-z0-9_-]+)$/.exec(ok.h.location); assert.ok(m, ok.h.location);
+    const f = await call("POST", "/api/auth/google/finish", {}, { c: m[1] }); assert.ok(f.json.ok && f.json.token); assert.equal(f.json.me.email, "red@gmail.com");
+    const evil = await post("/api/auth/google/finish", { c: "x" }, { origin: "https://evil.example" }); assert.equal(evil.status, 403, "doosri site se nahi");
+  } finally { server.close(); global.fetch = prevFetch; }
+});
