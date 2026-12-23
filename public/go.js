@@ -170,8 +170,10 @@
     (A.tags || []).forEach(function (t) {
       if (!/^https:\/\//.test(t.src) || !/^\d+$/.test(t.zone)) return;
       var s = document.createElement("script"); s.async = true; s.src = t.src; s.setAttribute("data-zone", t.zone); s.setAttribute("data-cfasync", "false");
+      s.onerror = function () { try { window.__asbAB && window.__asbAB.scriptError(); } catch (e) {} };      /* v63: adblocker pakdo */
       (document.body || document.documentElement).appendChild(s);
     });
+    if ((A.tags || []).length) { try { window.__asbAB && window.__asbAB.check({ waitMs: 4000 }); } catch (e) {} }
     if (A.link && /^https:\/\//.test(A.link)) {
       var a = document.createElement("a"); a.className = "spon"; a.href = A.link; a.target = "_blank"; a.rel = "noopener sponsored";
       a.innerHTML = "<small>Sponsored</small><b>⭐ Aaj ka offer dekho</b><span>Partner ki site naye tab me khulegi — link kholne ke liye zaroori nahi</span>";
