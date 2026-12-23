@@ -40,6 +40,7 @@ function mount(app, store, cfg, h) {
     a = { _id: newId(9), email: `tg${u.id}@t.links`, name: String(u.first_name || u.username || "User").replace(/[\u0000-\u001f<>]/g, "").slice(0, 40), pw: acc.pwHash(crypto.randomBytes(18).toString("hex")),
       createdAt: Date.now(), refBy: refBy || null, pay: null, banned: false, tg: u.id, tgUser: u.username || "", via: "bot" };
     try { await store.createAccount(a); } catch (e) { const b = await store.getAccountByTg(u.id); if (b) return b; throw e; }
+    if (h.notify) h.notify.send("🆕 <b>Naya user (bot)</b>\n" + esc(a.name) + (u.username ? " · @" + esc(u.username) : "") + (refBy ? "\n👥 refer se" : ""));
     return a;
   }
 
@@ -159,6 +160,8 @@ function mount(app, store, cfg, h) {
           return send(chat, `✅ Website account <b>${esc(w.name || w.email)}</b> jud gaya. Ab bot ke saare link, stats aur balance wahi hain.`, MENU());
         }
         const a = await acctOf(u); if (a.banned) return send(chat, "🚫 Account band hai.");
+        if (c === "myid") return send(chat, "🆔 Aapka Telegram id: <code>" + u.id + "</code>\n(Admin ho to ise Koyeb me ADMIN_TG_ID me daalo.)");
+        if (c === "admin" && cfg.ADMIN_TG_ID && String(u.id) === String(cfg.ADMIN_TG_ID) && h.adminUrl) return send(chat, "🔐 Admin panel (kisi ko mat bhejo):\n" + esc(h.adminUrl()));
         if (c === "help") return send(chat, HELP());
         if (c === "stats") return doStats(chat, a);
         if (c === "balance" || c === "bal") return doBal(chat, a);
@@ -216,7 +219,12 @@ function mount(app, store, cfg, h) {
   });
   const st = { mode: "", ok: false };
   (async () => {
-    const me = await tg("getMe"); if (me.ok) { ME = me.result; st.ok = true; if (short.setBotUser) short.setBotUser(ME.username); }
+    const me = await tg("getMe");
+    if (me.ok && cfg.MAIN_BOT_USERNAME && String(me.result.username || "").toLowerCase() === cfg.MAIN_BOT_USERNAME.toLowerCase()) {
+      // v50.4: galti se main ASB bot ka token aa gaya — us bot ka webhook chhedna nahi (warna main bot ruk jayega)
+      st.mode = "main-bot-token"; console.error("[linksbot] ye token main bot @" + me.result.username + " ka hai — ASB Links bot band. Naye bot ka token LINKS_BOT_TOKEN me daalo."); return;
+    }
+    if (me.ok) { ME = me.result; st.ok = true; if (short.setBotUser) short.setBotUser(ME.username); }
     await tg("setMyCommands", { commands: [["start", "Bot shuru karo"], ["short", "Link chhota karo"], ["stats", "Links ke visits aur kamai"], ["balance", "Balance dekho"], ["withdraw", "Paise nikalo"],
       ["api", "Apni API key lo"], ["refer", "Dost laao, kamai badhao"], ["login", "Website dashboard kholo"], ["settings", "Settings"], ["help", "Madad"]].map(([command, description]) => ({ command, description })) });
     if (/^https:\/\//.test(site()) && !cfg.LINKS_BOT_POLL) {

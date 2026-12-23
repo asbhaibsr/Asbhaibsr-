@@ -23,6 +23,7 @@ function load(over = {}) {
     ALLOWED_ORIGINS: allowed,
     SECRET, SECRET_IS_RANDOM: !String(e.APP_SECRET || "").trim(),
     ADMIN_KEY: String(e.ADMIN_KEY || "").trim(),
+    ADMIN_PATH: String(e.ADMIN_PATH || "").trim(),     // v50.4: admin panel ka apna chhupa address (khaali = ADMIN_KEY se bana)
     PAYOUT_PER_VIEW_USD: num(e.PAYOUT_PER_VIEW_USD, 0.005),
     UNLOCK_SECONDS: num(e.UNLOCK_SECONDS, 120),
     MAX_IMAGE_KB: num(e.MAX_IMAGE_KB, 600),
@@ -53,7 +54,7 @@ function load(over = {}) {
     UNLOCK_UPI: String(e.UNLOCK_UPI || "8272866881@fam").trim(),
     // v50: 🔗 shortener — link kholne wala captcha + thoda intezaar karke asli link par jaata hai; har asli visit par link banane wale ko kamai
     SHORT_PER_1000_USD: num(e.SHORT_PER_1000_USD, 2),       // 1000 asli visits = $2 (default) — post views se alag rate
-    SHORT_WAIT_SECONDS: num(e.SHORT_WAIT_SECONDS, 10),      // captcha ke baad itne second ruko, phir "Link kholo"
+    SHORT_WAIT_SECONDS: num(e.SHORT_WAIT_SECONDS, 15),      // captcha ke baad itne second ruko, phir "Link kholo"
     SHORT_IP_DAILY_CAP: num(e.SHORT_IP_DAILY_CAP, 30),      // ek IP se 24h me max itne paid visits (saare links mila kar)
     SHORT_HOP_DAILY_CAP: num(e.SHORT_HOP_DAILY_CAP, 3000), // ek asli connection (proxy hop) se din me max paid visits — header badal kar farming na ho
     SHORT_IDLE_DAYS: num(e.SHORT_IDLE_DAYS, 60),            // itne din koi visit nahi to link hat jata hai (kamai account me bachi rehti hai)
@@ -69,15 +70,22 @@ function load(over = {}) {
     // v50.1: DB bharne se pehle Telegram me archive + doosra free MongoDB
     MONGODB_URI_2: String(e.MONGODB_URI_2 || "").trim(),    // doosra free Atlas cluster (alag project me) — naye short links wahan
     // v50.3: alag Telegram bot "ASB Links: Short & Earn" — isi service ke andar (token na ho to band)
-    LINKS_BOT_TOKEN: String(e.LINKS_BOT_TOKEN || "").trim(),
+    LINKS_BOT_TOKEN: String(e.LINKS_BOT_TOKEN || e.TG_BOT_TOKEN || "").trim(),   // v50.4: TG_BOT_TOKEN bhi chalega (Asad ne ASB Links bot ka token wahan daala) — BOT_TOKEN (main bot) kabhi nahi
     LINKS_BOT_USERNAME: String(e.LINKS_BOT_USERNAME || "").trim().replace(/^@/, ""),
+    // v50.4: advertiser — users apne ASB Links balance se apna ad visitor page par chalayein (admin approve karta hai)
+    ADV_ON: String(e.ADV_ON || "true").toLowerCase() !== "false",
+    ADV_CPM_USD: Math.max(0.05, num(e.ADV_CPM_USD, 1)),       // 1000 ad views ka itna $
+    ADV_MIN_USD: Math.max(0.1, num(e.ADV_MIN_USD, 1)),        // kam se kam budget
+    ANON_LINK_MIN: Math.max(5, num(e.ANON_LINK_MIN, 60)),           // v50.4: bina login link kitne minute chale
+    ANON_LINKS_PER_HOUR: Math.max(1, num(e.ANON_LINKS_PER_HOUR, 10)),  // ek IP se ghante me itne
+    ADMIN_TG_ID: String(e.ADMIN_TG_ID || "").trim(),                   // v50.4: Asad ka Telegram id — naya user / withdraw ki khabar + admin login code
     MAIN_BOT_USERNAME: String(e.MAIN_BOT_USERNAME || "ASBFreeCodesBot").trim().replace(/^@/, ""),   // visitor page par "ASB bot kholo" button
     LINKS_BOT_POLL: String(e.LINKS_BOT_POLL || "") === "1",
-    SHORT_PAGES: Math.max(1, Math.min(6, num(e.SHORT_PAGES, 3))),          // visitor ko itne page (har page par wait + ek ASB feature)
+    SHORT_PAGES: Math.max(1, Math.min(6, num(e.SHORT_PAGES, 1))),   // v50.4: Asad — 1 page (captcha + 15 sec + Continue)          // visitor ko itne page (har page par wait + ek ASB feature)
     SHORT_PAGE_WAIT: Math.max(3, num(e.SHORT_PAGE_WAIT, 6)),               // captcha ke baad wale har page par itne second
     MONETAG_MULTITAG: String(e.MONETAG_MULTITAG != null ? e.MONETAG_MULTITAG : "https://quge5.com/88/tag.min.js|326926").trim(),
     MONETAG_SW: String(e.MONETAG_SW != null ? e.MONETAG_SW : "5gvci.com|12554491").trim(),
-    TG_BOT_TOKEN: String(e.TG_BOT_TOKEN || e.BOT_TOKEN || "").trim(),
+    TG_BOT_TOKEN: String(e.TG_BOT_TOKEN || e.LINKS_BOT_TOKEN || e.BOT_TOKEN || "").trim(),   // v50.4: ASB Links bot ka hi token chalega (log channel backup)
     TG_LOG_CHANNEL: String(e.TG_LOG_CHANNEL || e.LOG_CHANNEL_ID || "").trim(),
     ARCHIVE_AT_MB: num(e.ARCHIVE_AT_MB, 400),               // free Atlas 512 MB — 400 se upar purane links Telegram me
     ARCHIVE_HARD_MB: num(e.ARCHIVE_HARD_MB, 480),           // har DB itna bhara = naye link band (purane chalte rahenge)

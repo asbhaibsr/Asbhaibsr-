@@ -14,6 +14,7 @@ const PAID = ["pending", "approved", "complete"];      // ye balance se kat chuk
 class MemoryStore {
   constructor() {
     this.posts = new Map(); this.sessions = new Map(); this.reports = new Map(); this.kind = "memory";
+    this.uads = new Map();   // v50.4: users ke apne ads (advertiser)
     this.accounts = new Map(); this.daily = new Map(); this.wd = new Map();
   }
   async init() {}
@@ -121,6 +122,15 @@ class MemoryStore {
   }
   async createWithdrawal(doc) { this.wd.set(doc._id, { ...doc }); return { ...doc }; }
   async listWithdrawals(acct) { return [...this.wd.values()].filter((w) => w.acct === acct).sort((a, b) => b.at - a.at); }
+  // v50.4: advertiser — users ke apne ads (visitor page par)
+  async createAd(d) { this.uads.set(d._id, { ...d }); return d; }
+  async getAd(id) { const d = this.uads.get(id); return d ? { ...d } : null; }
+  async listAdsByAcct(acct) { return [...this.uads.values()].filter((d) => d.acct === acct).sort((a, b) => b.at - a.at).slice(0, 100).map((d) => ({ ...d })); }
+  async listAds(status) { return [...this.uads.values()].filter((d) => !status || d.status === status).sort((a, b) => b.at - a.at).slice(0, 200).map((d) => ({ ...d })); }
+  async updateAd(id, set) { const d = this.uads.get(id); if (!d) return false; Object.assign(d, set); return true; }
+  async activeAds() { return [...this.uads.values()].filter((d) => d.status === "active").map((d) => ({ ...d })); }
+  async incAd(id, v, c, usd) { const d = this.uads.get(id); if (!d) return null; d.views = (d.views || 0) + v; d.clicks = (d.clicks || 0) + c; d.spent = Math.round(((d.spent || 0) + usd) * 1e6) / 1e6; return { ...d }; }
+  async adHeld(acct) { let n = 0; for (const d of this.uads.values()) if (d.acct === acct && d.paid !== false) n += d.status === "rejected" ? 0 : (d.status === "stopped" || d.status === "done") ? (d.spent || 0) : (d.budget || 0); return n; }
   async sumWithdrawals(acct) {
     const out = { paid: 0, pending: 0, done: 0 };
     for (const w of this.wd.values()) if (w.acct === acct) { if (PAID.includes(w.status)) out.paid += w.usd; if (w.status === "pending" || w.status === "approved") out.pending += w.usd; if (w.status === "complete") out.done += w.usd; }
@@ -150,7 +160,7 @@ class MongoStore {
     this.client = new MongoClient(this.uri, { serverSelectionTimeoutMS: 15000, maxPoolSize: 10 });
     await this.client.connect();
     const db = this.client.db(this.dbName);
-    this.posts = db.collection("posts"); this.sessions = db.collection("sessions"); this.reports = db.collection("reports");
+    this.posts = db.collection("posts"); this.sessions = db.collection("sessions"); this.reports = db.collection("reports"); this.uads = db.collection("user_ads");
     this.accounts = db.collection("accounts"); this.daily = db.collection("daily"); this.wd = db.collection("withdrawals");
     await this.posts.createIndex({ ownerHash: 1, createdAt: -1 });
     await this.posts.createIndex({ acct: 1, createdAt: -1 });
@@ -184,10 +194,12 @@ class MongoStore {
       await c.createIndex({ acct: 1, lh: 1 }, { partialFilterExpression: { kind: "short" } });     // url ka chhota hash (lamba url index me nahi)
       await c.createIndex({ kind: 1, list: 1, createdAt: -1 });
       await c.createIndex({ kind: 1, lastHit: 1 });
+      await c.createIndex({ expAt: 1 }, { expireAfterSeconds: 0 });          // v50.4: bina login link apne aap hat-ta hai
       await c.createIndex({ reports: -1 }, { partialFilterExpression: { reports: { $gt: 0 } } });
     }
     await this.accounts.createIndex({ apiKey: 1 }, { unique: true, partialFilterExpression: { apiKey: { $type: "string" } } });
     await this.accounts.createIndex({ tg: 1 }, { unique: true, partialFilterExpression: { tg: { $type: "number" } } });   // v50.3: ASB Links bot
+    await this.uads.createIndex({ acct: 1, at: -1 }); await this.uads.createIndex({ status: 1, at: -1 });   // v50.4: advertiser
     this.uviews = db.collection("user_views");
     await this.uviews.createIndex({ uid: 1, at: -1 });
     await this.uviews.createIndex({ viewId: 1 });
@@ -341,6 +353,17 @@ class MongoStore {
   }
   async createWithdrawal(doc) { await this.wd.insertOne(doc); return doc; }
   async listWithdrawals(acct) { return this.wd.find({ acct }).sort({ at: -1 }).limit(100).toArray(); }
+  async createAd(d) { await this.uads.insertOne(d); return d; }
+  async getAd(id) { return this.uads.findOne({ _id: id }); }
+  async listAdsByAcct(acct) { return this.uads.find({ acct }).sort({ at: -1 }).limit(100).toArray(); }
+  async listAds(status) { return this.uads.find(status ? { status } : {}).sort({ at: -1 }).limit(200).toArray(); }
+  async updateAd(id, set) { const r = await this.uads.updateOne({ _id: id }, { $set: set }); return r.matchedCount === 1; }
+  async activeAds() { return this.uads.find({ status: "active" }).limit(500).toArray(); }
+  async incAd(id, v, c, usd) { return this.uads.findOneAndUpdate({ _id: id }, { $inc: { views: v, clicks: c, spent: usd } }, { returnDocument: "after" }); }
+  async adHeld(acct) {
+    const rows = await this.uads.find({ acct, paid: { $ne: false } }, { projection: { status: 1, spent: 1, budget: 1 } }).toArray();
+    return rows.reduce((n, d) => n + (d.status === "rejected" ? 0 : (d.status === "stopped" || d.status === "done") ? (d.spent || 0) : (d.budget || 0)), 0);
+  }
   async sumWithdrawals(acct) {
     const rows = await this.wd.aggregate([{ $match: { acct } }, { $group: { _id: "$status", u: { $sum: "$usd" } } }]).toArray();
     const out = { paid: 0, pending: 0, done: 0 };

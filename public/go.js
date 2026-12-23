@@ -79,7 +79,7 @@
       if (left > 0) { setTimeout(tick, 250); return; }
       $("sec").textContent = "✓"; $("go2").disabled = false; $("go2").classList.add("go");
       if (P < PAGES) { $("go2").textContent = "➡ Aage badho · Step " + (P + 1) + " / " + PAGES; $("s2t").textContent = "Bas " + (PAGES - P) + " step aur — phir aapka link khulega."; }
-      else { $("go2").textContent = "🔗 Link kholo"; $("s2t").textContent = "Link taiyaar hai — neeche button dabao."; }
+      else { $("go2").textContent = "Continue ➜"; $("s2t").textContent = "Link taiyaar hai — Continue dabao."; }
     })();
   }
   function next() {
@@ -131,7 +131,21 @@
   }
 
   /* ---------- ads (Monetag multitag, ya Main App ki /ads setting) ---------- */
+  /* v50.4: ASB Links ke kisi user ka apna ad (advertiser) */
+  function userAd() {
+    call("GET", "/api/go/ad", null, 2).then(function (r) {
+      var d = r && r.ok && r.ad; if (!d || !/^[A-Za-z0-9_-]{6,16}$/.test(d.id)) return;
+      var a = document.createElement("a"); a.className = "uad"; a.href = "/ad/" + d.id; a.target = "_blank"; a.rel = "noopener sponsored nofollow";
+      var sm = document.createElement("small"); sm.textContent = "📢 Ad · " + (d.host || "");
+      a.appendChild(sm);
+      if (d.img && /^https:\/\//.test(d.img)) { var im = new Image(); im.alt = ""; im.loading = "lazy"; im.onerror = function () { im.remove(); }; im.src = d.img; a.appendChild(im); }
+      var b = document.createElement("b"); b.textContent = d.title; a.appendChild(b);
+      if (d.text) { var p = document.createElement("span"); p.textContent = d.text; a.appendChild(p); }
+      var box = $("uad"); box.textContent = ""; box.appendChild(a); var own = document.createElement("a"); own.href = "/#/ads"; own.className = "ownl"; own.textContent = "📢 Aap bhi yahan apna ad lagao"; box.appendChild(own);
+    });
+  }
   function ads() {
+    userAd();
     var A = CFG.ads || {};
     (A.tags || []).forEach(function (t) {
       if (!/^https:\/\//.test(t.src) || !/^\d+$/.test(t.zone)) return;
@@ -169,7 +183,7 @@
   $("newcap").addEventListener("click", function () { start(true); });
   $("go2").addEventListener("click", next);
   steps(); tour(); $("r1").textContent = "$" + (CFG.rate || 2);
-  if (P === 1) { $("s1").hidden = false; $("k1").textContent = "Step 1 / " + PAGES + " · Captcha"; start(); }
+  if (P === 1) { $("s1").hidden = false; $("k1").textContent = "Step 1 / " + (PAGES > 1 ? PAGES : 2) + " · Captcha"; start(); }
   else {
     var st = load();
     if (!st) { location.replace(pageUrl(1)); return; }

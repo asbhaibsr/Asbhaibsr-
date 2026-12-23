@@ -176,3 +176,14 @@ npm test
 
 **Website**: naya hero (chalti roshni), kamai calculator, "3 tareeke" (website / bot / API). API Settings page alag: key chhupi/dikhao, API on/off, naye API link list me default, aaj ka istemal, test tool, Movies bot / Python / JS / PHP examples, bot `/connect`.
 - Short links ab 21-din wale account purge se nahi hat-te — sirf `SHORT_IDLE_DAYS` (60) tak koi visit na ho tab.
+
+## v50.4 — professional look, bina login link, publisher, advertiser, pakka admin
+
+**Token (ek hi bot):** ASB Links bot ka token `TG_BOT_TOKEN` me ho to bhi chalega — wahi bot ASB Links bot bhi chalata hai aur log channel me backup bhi bhejta hai. `LINKS_BOT_TOKEN` daalo to wo pehle chalega. Main ASB bot (`BOT_TOKEN`) ka token kabhi ASB Links bot nahi banta; galti se aa jaye to bot band rehta hai (main bot safe).
+**Khabar Asad ko:** `ADMIN_TG_ID` = apna Telegram id (bot me `/myid` bhejo). Naya user (website / bot) aur har withdraw request bot se aati hai. ADMIN_TG_ID na ho to `TG_LOG_CHANNEL` me.
+**Admin panel:** `/admin.html` ab band. Naya address `/cp-…` (ADMIN_KEY se banta hai; ya `ADMIN_PATH`). Bot me `/admin` bhejo (sirf ADMIN_TG_ID se) — address mil jayega; Koyeb logs me bhi `[admin] panel:` line. Login = ADMIN_KEY + Telegram par 6 ank ka code (ADMIN_TG_ID ho tab). 8 ghante session, browser se juda. Ek IP se 5 galat = 30 min band; ghante me 50 galat = 1 ghanta login band. ADMIN_KEY kam se kam 16 akshar ka rakho.
+**Visitor:** default ab 1 page — captcha, `SHORT_WAIT_SECONDS` (15) sec, Continue. Monetag sirf visitor page par.
+**Bina login link:** home page par link daalo → `ANON_LINK_MIN` (60) minute chalta hai, kamai kisi ki nahi. Ek IP se ghante me `ANON_LINKS_PER_HOUR` (10).
+**Publisher:** `/fp.js` (Full Page Script) + `/st?api=KEY&url=…` quick link. Code API Settings page par.
+**Advertiser:** Dashboard → Advertise. Balance se budget (`ADV_CPM_USD` 1 per 1000 views, `ADV_MIN_USD` 1). Admin panel me "User ads" se approve. Admin free ad bhi bana sakta hai. `ADV_ON=false` = band.
+**Photos:** public/img/ln_slide1-3, ln_login, ln_logo, ln_pub, ln_adv (.webp, chhote kiye hue).

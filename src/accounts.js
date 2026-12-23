@@ -11,6 +11,7 @@ const METHODS = { upi: "UPI", paytm: "Paytm", paypal: "PayPal", bank: "Bank (IMP
 const STATUSES = ["pending", "approved", "complete", "cancelled", "returned"];
 const TOKEN_MS = 90 * 86400000;
 
+const maskMail = (e) => { e = String(e || ""); const i = e.indexOf("@"); return i > 2 ? e.slice(0, 2) + "***" + e.slice(i) : i > 0 ? e.slice(0, 1) + "***" + e.slice(i) : "***"; };
 function pwHash(pw, salt) { salt = salt || crypto.randomBytes(16).toString("hex"); return { s: salt, h: crypto.scryptSync(String(pw), salt, 32).toString("hex") }; }
 function pwOk(pw, rec) {
   if (!rec || !rec.s || !rec.h) return false;
@@ -69,8 +70,9 @@ function mount(app, store, cfg, h) {
     const ref = await store.refInfo(a._id);
     const earned = r6(views * rate + sviews * srate), refEarned = r6((ref.views * rate + (ref.sviews || 0) * srate) * cfg.REF_PCT / 100);
     const wd = await store.sumWithdrawals(a._id);
-    const available = Math.max(0, r6(earned + refEarned - wd.paid));
-    return { views: views + sviews, postViews: views, linkVisits: sviews, earned, refEarned, refCount: ref.count, pending: r6(wd.pending), withdrawn: r6(wd.done), available };
+    const ads = typeof store.adHeld === "function" ? r6(await store.adHeld(a._id)) : 0;          // v50.4: apne ad par lagaya paisa
+    const available = Math.max(0, r6(earned + refEarned - wd.paid - ads));
+    return { views: views + sviews, postViews: views, linkVisits: sviews, earned, refEarned, refCount: ref.count, pending: r6(wd.pending), withdrawn: r6(wd.done), adSpend: ads, available };
   }
 
   // ---------- signup / login ----------
@@ -85,6 +87,7 @@ function mount(app, store, cfg, h) {
       const a = { _id: newId(9), email, name: clean(b.name, 40) || email.split("@")[0], pw: pwHash(pw), createdAt: Date.now(), refBy: refBy || null, pay: null, banned: false, ipHash: S.hash(ipOf(req)) };
       try { await store.createAccount(a); } catch (e) { if (e && e.code === 11000) return res.status(409).json({ ok: false, error: "email_taken" }); throw e; }
       const claimed = await claim(req, a);
+      if (h.notify) h.notify.send("🆕 <b>Naya user (website)</b>\n" + h.notify.esc(a.name) + " · " + h.notify.esc(maskMail(a.email)) + (a.refBy ? "\n👥 refer se" : ""));
       res.json({ ok: true, token: tokenFor(a), me: pub(a), claimed });
     } catch (e) { console.error("signup", e); res.status(500).json({ ok: false, error: "server" }); }
   });
@@ -95,6 +98,7 @@ function mount(app, store, cfg, h) {
       if (!a || !pwOk(b.password, a.pw)) return res.status(401).json({ ok: false, error: "wrong_login" });
       if (a.banned) return res.status(403).json({ ok: false, error: "banned" });
       const claimed = await claim(req, a);
+      if (h.notify) h.notify.send("🆕 <b>Naya user (website)</b>\n" + h.notify.esc(a.name) + " · " + h.notify.esc(maskMail(a.email)) + (a.refBy ? "\n👥 refer se" : ""));
       res.json({ ok: true, token: tokenFor(a), me: pub(a), claimed });
     } catch (e) { console.error("login", e); res.status(500).json({ ok: false, error: "server" }); }
   });
@@ -170,6 +174,7 @@ function mount(app, store, cfg, h) {
     if (open >= 2) return { st: 400, ok: false, error: "too_many_pending" };
     const w = { _id: newId(9), acct: a._id, email: a.email, usd, method: a.pay.method, payId: a.pay.id, status: "pending", at: Date.now(), doneAt: null, note: "" };
     await store.createWithdrawal(w);
+    if (h.notify) h.notify.send("💸 <b>Withdraw request</b>\n$" + usd.toFixed(2) + " · " + h.notify.esc(METHODS[a.pay.method]) + "\n" + h.notify.esc(a.name || "") + " · " + h.notify.esc(a.tg ? "Telegram bot" : maskMail(a.email)) + "\nAdmin panel me check karo.");
     return { st: 200, ok: true, row: wdPub(w), money: await money(a) };
   }
   app.post("/api/me/withdrawals", rlWd, jsonBody, async (req, res) => {
@@ -200,16 +205,12 @@ function mount(app, store, cfg, h) {
     try {
       if (!pubCache.v || Date.now() - pubCache.at > 5 * 60e3) pubCache = { at: Date.now(), v: await store.publicStats() };
       res.set("Cache-Control", "public, max-age=120");
-      res.json({ ok: true, ...pubCache.v, per1000Usd: r6(rate * 1000), short1000Usd: cfg.SHORT_PER_1000_USD, ptsPerUsd: cfg.PTS_PER_USD, minWithdrawUsd: cfg.MIN_WITHDRAW_USD, refPct: cfg.REF_PCT });
-    } catch (e) { res.json({ ok: true, views: 0, posts: 0, links: 0, creators: 0, per1000Usd: r6(rate * 1000), short1000Usd: cfg.SHORT_PER_1000_USD, ptsPerUsd: cfg.PTS_PER_USD, minWithdrawUsd: cfg.MIN_WITHDRAW_USD, refPct: cfg.REF_PCT }); }
+      res.json({ ok: true, ...pubCache.v, per1000Usd: r6(rate * 1000), short1000Usd: cfg.SHORT_PER_1000_USD, ptsPerUsd: cfg.PTS_PER_USD, minWithdrawUsd: cfg.MIN_WITHDRAW_USD, refPct: cfg.REF_PCT, advCpm: cfg.ADV_CPM_USD, advMin: cfg.ADV_MIN_USD, advOn: cfg.ADV_ON, wait: cfg.SHORT_WAIT_SECONDS, pages: cfg.SHORT_PAGES });
+    } catch (e) { res.json({ ok: true, views: 0, posts: 0, links: 0, creators: 0, per1000Usd: r6(rate * 1000), short1000Usd: cfg.SHORT_PER_1000_USD, ptsPerUsd: cfg.PTS_PER_USD, minWithdrawUsd: cfg.MIN_WITHDRAW_USD, refPct: cfg.REF_PCT, advCpm: cfg.ADV_CPM_USD, advMin: cfg.ADV_MIN_USD, advOn: cfg.ADV_ON, wait: cfg.SHORT_WAIT_SECONDS, pages: cfg.SHORT_PAGES }); }
   });
 
   // ---------- admin: payouts ----------
-  const isAdmin = (req) => {       // v49: barabar time me compare (key andaze se na nikle)
-    if (!cfg.ADMIN_KEY) return false;
-    const a = crypto.createHash("sha256").update(String(req.get("x-admin-key") || "")).digest(), b = crypto.createHash("sha256").update(cfg.ADMIN_KEY).digest();
-    return crypto.timingSafeEqual(a, b);
-  };
+  const isAdmin = h.isAdmin || ((req) => { if (!cfg.ADMIN_KEY) return false; const a = crypto.createHash("sha256").update(String(req.get("x-admin-key") || "")).digest(), b = crypto.createHash("sha256").update(cfg.ADMIN_KEY).digest(); return crypto.timingSafeEqual(a, b); });
   app.get("/api/admin/unlocks", async (req, res) => {
     if (!isAdmin(req)) return res.status(403).json({ ok: false });
     const st = ["pending", "approved", "rejected"].includes(String(req.query.status)) ? String(req.query.status) : "";

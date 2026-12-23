@@ -62,6 +62,8 @@ function createApp(store, cfg) {
   app.use("/api", (req, res, next) => { if (!req.path.endsWith("/media")) res.set("Cache-Control", "no-store"); next(); });
 
   const jsonBody = express.json({ limit: "1200kb" });
+  const NT = require("./notify").create(cfg);          // v50.4: Asad ko Telegram par khabar
+  const ADM = require("./adminsec").mount(app, cfg, { S, jsonBody, ipOf, notify: NT });   // v50.4: admin ka pakka taala (sabse pehle)
   const rlCreate = limiter({ windowMs: 3600e3, max: 12, key: (r) => "c|" + ipOf(r) });
   const rlPublic = limiter({ windowMs: 60e3, max: 90, key: (r) => "p|" + ipOf(r) });
   const rlMe = limiter({ windowMs: 60e3, max: 60, key: (r) => "m|" + ipOf(r) });
@@ -252,7 +254,7 @@ function createApp(store, cfg) {
   });
 
   // ---------- 4) admin ----------
-  const isAdmin = (req) => cfg.ADMIN_KEY && String(req.get("x-admin-key") || "") === cfg.ADMIN_KEY;
+  const isAdmin = ADM.isAdmin;
   app.post("/api/admin/posts/:id/hide", jsonBody, async (req, res) => {
     if (!isAdmin(req)) return res.status(403).json({ ok: false });
     res.json({ ok: await store.setHidden(req.params.id, (req.body || {}).hidden !== false) });
@@ -262,10 +264,12 @@ function createApp(store, cfg) {
     res.json({ ok: true, ip: ipOf(req), xff: req.get("x-forwarded-for") || "", trustProxy: cfg.TRUST_PROXY });
   });
 
-  const ACC = require("./accounts").mount(app, store, cfg, { S, jsonBody, ipOf, ownerHashOf, money, touch });
+  const ACC = require("./accounts").mount(app, store, cfg, { S, jsonBody, ipOf, ownerHashOf, money, touch, notify: NT, isAdmin: ADM.isAdmin });
   SH = require("./short").mount(app, store, cfg, { S, jsonBody, ipOf, need: ACC.need, isAdmin: ACC.isAdmin, touch });
-  const LB = require("./tgbot").mount(app, store, cfg, { S, jsonBody, acc: ACC, short: SH, touch });   // v50.3: ASB Links bot
+  const ADV = require("./adv").mount(app, store, cfg, { S, jsonBody, ipOf, need: ACC.need, isAdmin: ACC.isAdmin, money: ACC.money, okUrl: SH.okUrl });   // v50.4: advertiser
+  const LB = require("./tgbot").mount(app, store, cfg, { S, jsonBody, acc: ACC, short: SH, touch, notify: NT, adminUrl: ADM.adminUrl });   // v50.3: ASB Links bot
   app.locals.linksBot = LB;
+  { const f1 = app.locals.shortFlush; app.locals.shortFlush = () => Promise.all([f1 && f1(), ADV.flush()]); }
   // v15: har 6 ghante: 21 din se na khule accounts / links saaf (MongoDB chhota rahe)
   if (typeof store.purgeInactive === "function" && !cfg.NO_PURGE) {
     const run = () => store.purgeInactive(Date.now() - cfg.INACTIVE_DAYS * 86400000).then((r) => { if (r && r.posts) console.log("purge: " + r.posts + " purane link hataye"); }).catch((e) => console.error("purge", e));

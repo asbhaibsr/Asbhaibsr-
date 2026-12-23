@@ -73,10 +73,11 @@ function mount(app, store, cfg, h) {
   async function getLink(code) {
     if (!CODE_RE.test(code)) return null;
     const c = LC.get(code), now = Date.now();
-    if (c && now - c.at < (c.v ? 60e3 : 20e3)) return c.v;
+    if (c && now - c.at < (c.v ? 60e3 : 20e3) && !(c.v && c.v.exp && c.v.exp < now)) return c.v;
     let p = await store.getPost(code);
     if (!p && await AR.restore(code)) p = await store.getPost(code);  // v50.1: Telegram archive me ho to wapas laao
-    const v = p && p.kind === "short" ? { _id: p._id, acct: p.acct, link: p.link, title: p.title || "", hidden: !!p.hidden, creatorIpHash: p.creatorIpHash || "", db: p._db || 0 } : null;
+    let v = p && p.kind === "short" ? { _id: p._id, acct: p.acct, link: p.link, title: p.title || "", hidden: !!p.hidden, creatorIpHash: p.creatorIpHash || "", db: p._db || 0, exp: p.expAt ? +new Date(p.expAt) : 0 } : null;
+    if (v && v.exp && v.exp < now) v = null;          // v50.4: bina login wala link 1 ghante baad band
     if (LC.size > 20000) LC.clear();
     LC.set(code, { at: now, v }); return v;
   }
@@ -240,6 +241,24 @@ function mount(app, store, cfg, h) {
     } catch (e) { console.error("mklink", e); res.status(500).json({ ok: false, error: "server" }); }
   });
 
+  // v50.4: home page se bina login link — sirf ANON_LINK_MIN (60) minute chalta hai, kamai kisi ki nahi
+  const rlAnon = limiter({ windowMs: 3600e3, max: cfg.ANON_LINKS_PER_HOUR, key: (r) => "anon|" + ipOf(r) });
+  app.post("/api/public/quick", rlAnon, jsonBody, async (req, res) => {
+    try {
+      const url = okUrl(String((req.body || {}).url || ""), selfHosts, cfg.SHORT_BLOCK_DOMAINS);
+      if (!url) return res.status(400).json({ ok: false, error: "bad_url" });
+      if (AR.full()) return res.status(503).json({ ok: false, error: "storage_full" });
+      const now = Date.now(), exp = now + cfg.ANON_LINK_MIN * 60e3;
+      for (let i = 0; i < 4; i++) {
+        const code = newId(6); if (await store.getPost(code)) continue;
+        try { await store.createPost({ _id: code, kind: "short", acct: null, link: url, lh: lhOf(url), createdAt: now, views: 0, clicks: 0, via: "anon", expAt: new Date(exp), creatorIpHash: ipHash(req) }); }
+        catch (e) { if (e && e.code === 11000) continue; throw e; }
+        return res.json({ ok: true, code, short: baseOf(req) + "/" + code, exp });
+      }
+      res.status(500).json({ ok: false, error: "server" });
+    } catch (e) { console.error("quick", e); res.status(500).json({ ok: false, error: "server" }); }
+  });
+
   // 🔑 API key (movies bot / doosre bot ke liye)
   const newKey = () => crypto.randomBytes(20).toString("hex");
   const KC = new Map();
@@ -291,6 +310,22 @@ function mount(app, store, cfg, h) {
     } catch (e) { console.error("api", e); fail(500, "Server error"); }
   });
 
+  // v50.4 · Publisher: apni website par lagao — quick link /st?api=KEY&url=... (seedha short page par bhejta hai)
+  //   fp.js (Full Page Script) website ke saare bahar wale link isi /st se badal deta hai
+  const rlSt = limiter({ windowMs: 60e3, max: 60, key: (r) => "st|" + ipOf(r) });
+  const stErr = (res, st, m) => res.status(st).set("Content-Type", "text/html; charset=utf-8").send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ASB Links</title><body style="font:16px system-ui;padding:24px;text-align:center"><h2>🔗 ASB Links</h2><p>${m}</p><p><a href="/">ASB Links</a></p></body>`);
+  app.get("/st", rlSt, async (req, res) => {
+    try {
+      const a = await apiAcct(String(req.query.api || ""));
+      if (!a || a.banned) return stErr(res, 401, "Ye link sahi API key se nahi bana.");
+      if ((a.apiCfg || {}).on === false) return stErr(res, 403, "Is user ne API band ki hai.");
+      const r = await createLink(a._id, { url: req.query.url, api: true, via: "fp" }, req);
+      if (r.error) return stErr(res, r.error === "storage_full" ? 503 : 400, r.error === "bad_url" ? "Link sahi nahi hai." : "Abhi link nahi ban paya — thodi der baad try karo.");
+      touch(a._id, "");
+      res.set("Cache-Control", "no-store").redirect(302, "/" + r.code);
+    } catch (e) { console.error("st", e); stErr(res, 500, "Server me dikkat."); }
+  });
+
   /* ---------- visitor flow ---------- */
   const rlGo = limiter({ windowMs: 60e3, max: 60, key: (r) => "go|" + ipOf(r) });
   const rlSolve = limiter({ windowMs: 60e3, max: 20, key: (r) => "sv|" + ipOf(r) });
@@ -338,7 +373,7 @@ function mount(app, store, cfg, h) {
         const j = await judge(L, ipHash(req), req, tk), x = hit(L);
         if (j.ok) {
           x.views++; x.last = now; counted = true;
-          const dk = L.acct + ":" + dayKey(now); DAILY.set(dk, (DAILY.get(dk) || 0) + 1);
+          if (L.acct) { const dk = L.acct + ":" + dayKey(now); DAILY.set(dk, (DAILY.get(dk) || 0) + 1); }
         } else if (j.r) { x.sus++; x.last = now; }
       }
       res.json({ ok: true, url: L.link, counted });
