@@ -64,7 +64,8 @@
     image_too_big: "Photo bahut badi hai", bad_image: "Sirf JPG / PNG / WEBP photo", empty: "Kuch likho ya link daalo", bad_link: "Link sahi nahi — https:// se shuru karo",
     phone_lock: "Is phone se pehle doosre account ka withdraw ho chuka hai", bad_utr: "UTR sahi daalo (12 ank)", utr_used: "Ye UTR pehle hi use ho chuka hai",
     unlock_pending: "Aapki request pehle se check ho rahi hai", not_locked: "Withdraw pehle se khula hai",
-    bad_photo_link: "Photo link https:// wala hona chahiye", photo_link_only: "Photo seedha upload nahi hoti — photo ka link daalo", text_too_long: "Text bahut lamba hai", bad_amount: "Amount sahi daalo" };
+    bad_photo_link: "Photo link https:// wala hona chahiye", bad_url: "Link sahi nahi — poora https:// wala link daalo (apni hi site ka short link nahi)", bad_alias: "Naam 6–32 akshar: sirf A-Z, 0-9, - aur _",
+    alias_taken: "Ye naam pehle se kisi ka hai — doosra naam rakho", daily_limit: "Aaj ke link ki limit poori — kal phir banao", photo_link_only: "Photo seedha upload nahi hoti — photo ka link daalo", text_too_long: "Text bahut lamba hai", bad_amount: "Amount sahi daalo" };
   function em(r) { return ERR[r && r.error] || (r && r.error) || "Kuch gadbad hui"; }
   try { var rf = new URLSearchParams(location.search).get("ref"); if (rf && /^[A-Za-z0-9_-]{6,32}$/.test(rf)) localStorage.setItem(REF_KEY, rf); } catch (e) {}
 
@@ -73,7 +74,8 @@
     var hs = (location.hash || "").replace(/^#\/?/, "");
     if (!tok()) { if (hs === "login" || hs === "signup") return authPage(hs); return landing(); }
     if (!ME) { app.textContent = ""; app.appendChild(h("p", { class: "empty" }, "⏳ Loading…")); return api("GET", "/api/me").then(function (r) { if (r && r.ok) { ME = r.me; CFG = r.cfg; if (CFG && CFG.ptsPerUsd) PPU = CFG.ptsPerUsd; ME.money = r.money; route(); } else if (!tok()) route(); else { app.textContent = ""; app.appendChild(h("p", { class: "empty" }, "📶 " + em(r) + " — ", h("button", { class: "btn sm", on: { click: route } }, "Dobara"))); } }); }
-    PAGE = ["dash", "posts", "upload", "withdraw", "ref", "settings", "support"].indexOf(hs) >= 0 ? hs : "dash";
+    if (hs === "upload") hs = "create";       /* v50: purana Upload = ab Create Link */
+    PAGE = ["dash", "posts", "create", "api", "withdraw", "ref", "settings", "support"].indexOf(hs) >= 0 ? hs : "dash";
     shell();
   }
   window.addEventListener("hashchange", route);
@@ -83,39 +85,40 @@
     app.textContent = "";
     var dr = h("div", { class: "drawer" }), pane = h("div", { class: "pane" }); dr.appendChild(pane);
     dr.addEventListener("click", function (e) { if (e.target === dr) dr.classList.remove("on"); });
-    add(pane, [h("div", { class: "logo" }, h("i", null, "▶"), h("b", null, "ASB Upload")), h("p", { class: "mu sm" }, "Upload. Share. Kamao."),
+    add(pane, [h("div", { class: "logo" }, h("i", null, "▶"), h("b", null, "ASB Links")), h("p", { class: "mu sm" }, "Link banao. Share karo. Kamao."),
       linkBtn("🏠 Home", function () { dr.classList.remove("on"); scrollTo(0, 0); }), linkBtn("💰 Kaise kamate hain", function () { dr.classList.remove("on"); go("#feat"); }),
       linkBtn("❓ FAQ", function () { dr.classList.remove("on"); go("#faq"); }), linkBtn("🔐 Login", function () { location.hash = "#/login"; }), linkBtn("✨ Account banao", function () { location.hash = "#/signup"; }),
       linkBtn("⬅ ASB Rewards par wapas", backMain)]);
     var nav = h("header", { class: "nav" }, h("button", { class: "icb", "aria-label": "Menu", on: { click: function () { dr.classList.add("on"); } } }, "☰"),
-      h("a", { class: "logo", href: "#/" }, h("i", null, "▶"), h("b", null, "ASB Upload")), h("span", { class: "sp" }),
+      h("a", { class: "logo", href: "#/" }, h("i", null, "▶"), h("b", null, "ASB Links")), h("span", { class: "sp" }),
       h("button", { class: "icb round", "aria-label": "Login", on: { click: function () { location.hash = "#/login"; } } }, "👤"));
-    var n1 = h("b", null, "—"), n2 = h("b", null, "—"), n3 = h("b", null, "—"), rateTxt = h("b", null, "50 pts"), rateTxt2 = h("span", null, "$5");
+    var n1 = h("b", null, "—"), n2 = h("b", null, "—"), n3 = h("b", null, "—"), rateTxt = h("b", null, "20 pts"), rateTxt2 = h("span", null, "$2");
     var hero = h("section", { class: "hero", id: "main" },
-      h("span", { class: "pill" }, "⚡ CREATE YOUR TASK · EARN MONEY"),
-      h("h1", null, h("span", { class: "p" }, "Earn "), "Unlimited ", h("br"), h("span", { class: "p" }, "Money.")),
-      h("p", { class: "lead" }, "Apna link ya baat daalo, share karo aur ", h("b", null, "har asli view par ", rateTxt), " kamao — jitne views, utni kamai, koi limit nahi. 1,000 views = 50,000 pts = ", h("b", null, rateTxt2), ". Roz ke stats, referral bonus aur 24–48 ghante me payout."),
-      h("div", { class: "cta" }, h("a", { class: "btn", href: "#/signup" }, "Shuru karo →")),
+      h("span", { class: "pill" }, "🔗 CREATE LINK · EARN MONEY"),
+      h("h1", null, h("span", { class: "p" }, "Link chhota karo, "), h("br"), "har visit par ", h("span", { class: "p" }, "kamao.")),
+      h("p", { class: "lead" }, "Koi bhi lamba link daalo, short link lo aur share karo — ", h("b", null, "har asli visit par ", rateTxt), ". 1,000 visits = ", h("b", null, rateTxt2), ". Website se ya API se (movies bot ke liye bhi). Roz ke stats, referral bonus aur 24–48 ghante me payout."),
+      h("div", { class: "cta" }, h("a", { class: "btn", href: "#/signup" }, "Free account banao →")),
       (function () { var w = h("div", { class: "heroimg" }), im = new Image(); im.src = "/img/up_hero2.webp?v=1"; im.onerror = function () { im.onerror = null; im.src = "/img/up_hero.webp"; }; im.alt = "Upload karo, share karo, kamao"; w.appendChild(im); return w; })(),
-      h("div", { class: "nums" }, h("div", null, n1, h("small", null, "TOTAL VIEWS")), h("div", null, n2, h("small", null, "TOTAL POSTS")), h("div", null, n3, h("small", null, "CREATORS"))),
-      h("div", { class: "steps3" }, [["up2_upload", "1. Upload karo", "Link / baat daalo — 30 sec"], ["up2_share", "2. Share karo", "WhatsApp, Insta, Telegram"], ["up2_earn", "3. Views = kamai", "Har asli view par pts"]].map(function (x) {
+      h("div", { class: "nums" }, h("div", null, n1, h("small", null, "TOTAL VISITS")), h("div", null, n2, h("small", null, "TOTAL LINKS")), h("div", null, n3, h("small", null, "CREATORS"))),
+      h("div", { class: "steps3" }, [["up2_upload", "1. Link daalo", "Koi bhi https link — 10 sec"], ["up2_share", "2. Share karo", "WhatsApp, Insta, Telegram, bot"], ["up2_earn", "3. Visit = kamai", "Har asli visit par pts"]].map(function (x) {
         var im = new Image(); im.src = "/img/" + x[0] + ".webp?v=1"; im.alt = ""; im.loading = "lazy"; return h("div", { class: "st3" }, im, h("b", null, x[1]), h("small", null, x[2])); })),
       h("div", { class: "how" }, h("b", null, "Kaise kaam karta hai?"), h("ol", null,
-        h("li", null, "Account banao aur apna link / baat daalo (photo ka bhi link) — ek share link milega."),
-        h("li", null, "Link WhatsApp, Instagram, Telegram par share karo."),
-        h("li", null, "Log link ASB Rewards app me login karke kholte hain aur 2 minute rukte hain — tab 1 asli view ginta hai."),
+        h("li", null, "Account banao aur apna lamba link daalo — ek short link milega. Bot ke liye API key bhi milti hai."),
+        h("li", null, "Short link WhatsApp, Instagram, Telegram ya apne bot me lagao."),
+        h("li", null, "Kholne wala ek chhota code (captcha) likhta hai, kuch second rukta hai aur aapka link khulta hai — tab 1 asli visit ginta hai."),
         h("li", null, "Kamai dashboard me points me dikhti hai. ", h("span", { "data-min": "1" }, "$5"), " (50,000 pts) hote hi withdraw karo — UPI, Paytm, PayPal, Bank."),
-        h("li", null, "⚠️ 21 din tak account na kholo to purane links hat jaate hain (kamai account me bachi rehti hai)."))));
-    var feats = [["👁", "Asli views", "Sirf asli log ginte hain — 2 min app me rukna + ek kaam. Ek IP se din me limited views, fake views nahi."],
+        h("li", null, "⚠️ 21 din tak account (ya API) use na karo, ya kisi link par lambe samay tak koi visit na ho, to wo links hat jaate hain (kamai account me bachi rehti hai)."))));
+    var feats = [["👁", "Asli visits", "Sirf asli log ginte hain — captcha code + thoda intezaar. Ek network se ek link par din me 1 visit, fake clicks nahi."],
       ["💵", "Har view par kamai", null], ["👥", "Referral bonus", null], ["⚡", "Payout 24–48 ghante", "UPI, Paytm, PayPal, Bank (IMPS) ya USDT. Request bhejo, team check karke bhejti hai."],
       ["📊", "Poore stats", "Roz ke views, kamai, mahine ka graph — sab India time me."], ["🛡", "Saaf content", "18+, betting, loan, fraud wali post report hone par hat jaati hai."],
-      ["📱", "Mobile pe aasan", "Link copy karo, paste karo, upload — 30 second ka kaam."], ["🔗", "Link kabhi bhi", "Apne saare links ek jagah: copy, share, delete."]];
+      ["📱", "Mobile pe aasan", "Link copy karo, paste karo — 10 second ka kaam."], ["🔗", "API bhi", "Movies / file bot me API key lagao — har link apne aap short (GPLinks jaisa format)."]];
     var fgrid = h("div", { class: "feat" });
-    var fRate = h("p", null, "Har view par 50 pts · 1,000 views = 50,000 pts = $5."), fRef = h("p", null, "Dost ko link do — uski kamai ka 5% aapko alag se (dost ka kuch nahi katta).");
+    var fRate = h("p", null, "Har asli visit par pts · 1,000 visits = $2."), fRef = h("p", null, "Dost ko link do — uski kamai ka 5% aapko alag se (dost ka kuch nahi katta).");
     feats.forEach(function (f, i) { fgrid.appendChild(h("div", { class: "fc" }, h("i", null, ic(f[0])), h("b", null, f[1]), i === 1 ? fRate : i === 2 ? fRef : h("p", null, f[2]))); });
-    var faq = [["ASB Upload kya hai?", "Ye ASB Rewards ka creator section hai. Aap photo ya baat upload karte ho, uska link share karte ho, aur jitne asli log use dekhte hain, utni kamai."],
-      ["View kab ginta hai?", "Link ASB Rewards app me khulta hai. Dekhne wala ASB me login hota hai aur 2 minute rukta hai — tab 1 view. Ek aadmi ka ek post par sirf ek hi view."],
-      ["Photo kaise daalun?", "Photo seedha upload nahi hoti. Photo kahin (Google Drive, Imgur, Telegram channel…) daalo aur uska https link 'Photo link' me paste karo."],
+    var faq = [["ASB Links kya hai?", "Ye ASB Rewards ka link shortener hai. Aap lamba link daalte ho, short link milta hai, aur jitne asli log use kholte hain, utni kamai."],
+      ["Visit kab ginta hai?", "Kholne wala ek chhota code (captcha) likhta hai, kuch second rukta hai aur 'Link kholo' dabata hai — tab 1 visit. Ek network (IP) se ek link par 24 ghante me sirf 1 visit."],
+      ["Movies bot me kaise lagayein?", "Dashboard → API me aapki key hai. Bot me SHORTLINK_URL = is site ka address aur SHORTLINK_API = aapki key daalo. Format GPLinks jaisa hai."],
+      ["Kaunse link mana hain?", "Chori ki movie / gaana / app (copyright), 18+, scam, virus. Aise link report hote hi band ho jaate hain. Poore rules: /terms"],
       ["Payout kitni der me?", "Withdraw request ke 24–48 ghante me. Pehle Settings me UPI / Paytm / PayPal / Bank ID daalo."],
       ["Kam se kam kitna withdraw?", null],
       ["Kya mana hai?", "18+, nafrat, betting / satta, loan app, fraud, kisi aur ki copy. Aisi post hat jaati hai aur account band ho sakta hai."],
@@ -123,16 +126,17 @@
     var fq = h("div", { class: "faq" }), minP = h("p", null, "Abhi $5 (50,000 pts). Balance itna hote hi Withdraw page se request bhejo.");
     faq.forEach(function (q) { fq.appendChild(h("details", null, h("summary", null, q[0]), q[1] ? h("p", null, q[1]) : minP)); });
     add(app, [nav, dr, hero,
-      h("section", { class: "sec", id: "feat" }, h("p", { class: "kick" }, "Kyun ASB Upload"), h("h2", null, "Hamari khoobiyan"), h("p", { class: "sub" }, "Upload, share aur kamai — sab ek jagah."), fgrid),
-      h("section", { class: "sec", id: "faq" }, h("h2", null, "Zaroori sawaal"), h("p", { class: "sub" }, "ASB Upload ke baare me"), fq),
-      h("div", { class: "band" }, h("h2", null, "Kamai shuru karein?"), h("p", null, "Account banao — 1 minute. Pehla link aaj hi share karo."), h("a", { class: "btn", href: "#/signup" }, "Account banao →")),
-      h("footer", { class: "foot" }, h("div", { class: "logo" }, h("i", null, "▶"), h("b", null, "ASB Upload")), h("div", null, "Upload. Share. Kamao."),
-        h("nav", null, h("a", { href: "#/login" }, "Login"), h("a", { href: "#/signup" }, "Account banao"), h("a", { href: "#faq" }, "FAQ"), h("a", { href: MAIN_SITE }, "⬅ ASB Rewards")),
+      h("section", { class: "sec", id: "feat" }, h("p", { class: "kick" }, "Kyun ASB Links"), h("h2", null, "Hamari khoobiyan"), h("p", { class: "sub" }, "Link, share aur kamai — sab ek jagah."), fgrid),
+      h("section", { class: "sec", id: "faq" }, h("h2", null, "Zaroori sawaal"), h("p", { class: "sub" }, "ASB Links ke baare me"), fq),
+      h("div", { class: "band" }, h("h2", null, "Kamai shuru karein?"), h("p", null, "Account banao — 1 minute. Pehla short link aaj hi share karo."), h("a", { class: "btn", href: "#/signup" }, "Account banao →")),
+      h("footer", { class: "foot" }, h("div", { class: "logo" }, h("i", null, "▶"), h("b", null, "ASB Links")), h("div", null, "Link banao. Share karo. Kamao."),
+        h("nav", null, h("a", { href: "#/login" }, "Login"), h("a", { href: "#/signup" }, "Account banao"), h("a", { href: "#faq" }, "FAQ"), h("a", { href: "/terms" }, "Terms"), h("a", { href: MAIN_SITE }, "⬅ ASB Rewards")),
         h("small", null, "© " + new Date().getFullYear() + " ASB Rewards · ASB Upload"))]);
     fetch("/api/stats").then(function (r) { return r.json(); }).then(function (s) {
-      if (!s || !s.ok) return; n1.textContent = num(s.views) + "+"; n2.textContent = num(s.posts) + "+"; n3.textContent = num(s.creators) + "+";
+      if (!s || !s.ok) return; n1.textContent = num(s.views) + "+"; n2.textContent = num(s.links != null ? s.links : s.posts) + "+"; n3.textContent = num(s.creators) + "+";
       if (s.ptsPerUsd) PPU = s.ptsPerUsd; var pv = Math.round(s.per1000Usd / 1000 * PPU);
-      rateTxt.textContent = num(pv) + " pts"; rateTxt2.textContent = "$" + s.per1000Usd; fRate.textContent = "Har view par " + num(pv) + " pts · 1,000 views = " + num(pv * 1000) + " pts = $" + s.per1000Usd + ". Kamai roz dashboard me.";
+      var s1 = s.short1000Usd != null ? s.short1000Usd : s.per1000Usd, sv = s1 / 1000 * PPU, svT = sv >= 1 ? num(Math.round(sv)) : String(Math.round(sv * 10) / 10);
+      rateTxt.textContent = svT + " pts"; rateTxt2.textContent = "$" + s1; fRate.textContent = "Har asli visit par " + svT + " pts · 1,000 visits = " + num(Math.round(sv * 1000)) + " pts = $" + s1 + ". Kamai roz dashboard me.";
       fRef.textContent = "Dost ko apna link do — uski kamai ka " + s.refPct + "% aapko alag se milta hai (dost ka kuch nahi katta).";
       minP.textContent = "Abhi $" + s.minWithdrawUsd + " (" + num(s.minWithdrawUsd * PPU) + " pts). Balance itna hote hi Withdraw page se request bhejo.";
       [].forEach.call(document.querySelectorAll("[data-min]"), function (x) { x.textContent = "$" + s.minWithdrawUsd; });
@@ -147,7 +151,7 @@
   /* ---------- login / signup ---------- */
   function authPage(mode) {
     app.textContent = "";
-    var nav = h("header", { class: "nav" }, h("a", { class: "logo", href: "#/" }, h("i", null, "▶"), h("b", null, "ASB Upload")));
+    var nav = h("header", { class: "nav" }, h("a", { class: "logo", href: "#/" }, h("i", null, "▶"), h("b", null, "ASB Links")));
     var em_ = h("input", { class: "inp", type: "email", autocomplete: "email", placeholder: "aap@gmail.com", id: "em" }),
       pw = h("input", { class: "inp", type: "password", autocomplete: mode === "signup" ? "new-password" : "current-password", placeholder: "••••••", id: "pw" }),
       nm = h("input", { class: "inp", type: "text", autocomplete: "nickname", placeholder: "Aapka naam", maxlength: "40", id: "nm" }),
@@ -157,7 +161,7 @@
       h("div", { class: "tabs" }, h("button", { type: "button", class: mode === "login" ? "on" : "", on: { click: function () { location.hash = "#/login"; } } }, "Login"), h("button", { type: "button", class: mode === "signup" ? "on" : "", on: { click: function () { location.hash = "#/signup"; } } }, "Naya account")),
       mode === "signup" ? [h("label", { class: "f", for: "nm" }, "Naam"), nm] : null,
       h("label", { class: "f", for: "em" }, "Email"), em_, h("label", { class: "f", for: "pw" }, "Password"), pw,
-      mode === "signup" ? h("p", { class: "agree" }, "Account banakar aap maante hain ki aap 18+ ho aur rules maante ho: sirf apna, saaf content — betting, loan, fraud nahi.") : null,
+      mode === "signup" ? h("p", { class: "agree" }, "Account banakar aap maante hain ki aap 18+ ho aur ", h("a", { href: "/terms", target: "_blank" }, "rules"), " maante ho: chori ka content (movie / gaana / app), 18+, scam, virus wale link nahi.") : null,
       err, btn);
     btn.style.marginTop = "16px";
     function go_() {
@@ -175,7 +179,7 @@
   }
 
   /* ---------- dashboard shell ---------- */
-  var NAVS = [["MAIN", [["dash", "◔", "Dashboard"], ["posts", "🎞", "My Posts"], ["upload", "☁", "Upload"]]], ["EARNINGS", [["withdraw", "💸", "Withdraw"], ["ref", "👥", "Referrals"]]], ["ACCOUNT", [["settings", "⚙", "Settings"], ["support", "🎧", "Support"]]]];
+  var NAVS = [["MAIN", [["dash", "◔", "Dashboard"], ["create", "🔗", "Create Link"], ["posts", "🎞", "My Links"], ["api", "⚙", "API (bot ke liye)"]]], ["EARNINGS", [["withdraw", "💸", "Withdraw"], ["ref", "👥", "Referrals"]]], ["ACCOUNT", [["settings", "⚙", "Settings"], ["support", "🎧", "Support"]]]];
   function shell() {
     app.textContent = "";
     var side = h("nav", { class: "side", "aria-label": "Menu" }), menuEl = null;
@@ -198,15 +202,15 @@
     function closeM() { if (menuEl) { menuEl.remove(); menuEl = null; } }
     document.addEventListener("click", function (e) { if (menuEl && !menuEl.contains(e.target)) closeM(); });
     var main = h("main", { class: "pg", id: "main" });
-    add(app, [top, h("div", { class: "shell" }, side, main), h("button", { class: "fab", "aria-label": "Upload", on: { click: function () { location.hash = "#/upload"; } } }, "+")]);
-    var pages = { dash: pDash, posts: pPosts, upload: pUpload, withdraw: pWithdraw, ref: pRef, settings: pSettings, support: pSupport };
+    add(app, [top, h("div", { class: "shell" }, side, main), h("button", { class: "fab", "aria-label": "Create link", on: { click: function () { location.hash = "#/create"; } } }, "+")]);
+    var pages = { dash: pDash, posts: pPosts, create: pCreate, api: pApi, withdraw: pWithdraw, ref: pRef, settings: pSettings, support: pSupport };
     pages[PAGE](main, function (m) { if (m) { ME.money = m; balEl.textContent = usd(m.available); } });
   }
 
   /* ---------- 1) dashboard ---------- */
   function pDash(main, setMoney) {
     var mon = (new Date(Date.now() + 330 * 60000)).toISOString().slice(0, 7);
-    var tb = h("b", null, "$0.000"), tv = h("small", null, "0 paid views"), ex = h("b", null, "~$0.000");
+    var tb = h("b", null, "$0.000"), tv = h("small", null, "0 paid visits"), ex = h("b", null, "~$0.000");
     var sel = h("select", { class: "inp", "aria-label": "Month" }); sel.appendChild(h("option", { value: mon }, monName(mon)));
     var sv = h("b", null, "0"), se = h("b", null, "$0.000"), sr = h("b", null, "$0.000"), sc = h("b", null, "$0.000");
     var cv = h("canvas", { class: "chart" }), tbody = h("tbody");
@@ -214,18 +218,18 @@
       h("div", { class: "box today" }, h("small", null, "TODAY SO FAR"), tb, tv), h("div", { class: "box exp", style: null }, h("small", { class: "mu" }, "EXPECTED TODAY"), ex, h("small", { class: "mu" }, "Pichhle 7 din ke hisaab se andaza.")),
       h("div", { class: "box mon" }, h("span", null, "📅"), sel),
       h("div", { class: "grid2" },
-        stat("👁", "#1d2b55", "#60a5fa", sv, "Total Views"), stat("$", "#2a1d55", "#a78bfa", se, "Total Earnings"),
-        stat("👥", "#123524", "#4ade80", sr, "Referral Earnings"), stat("📈", "#3a2a12", "#f5b81c", sc, "Per 1000 views", "ACTIVE")),
+        stat("👁", "#1d2b55", "#60a5fa", sv, "Total visits / views"), stat("$", "#2a1d55", "#a78bfa", se, "Total Earnings"),
+        stat("👥", "#123524", "#4ade80", sr, "Referral Earnings"), stat("📈", "#3a2a12", "#f5b81c", sc, "Per 1000 link visits", "ACTIVE")),
       h("div", { class: "box" }, h("h3", null, "📊 Statistics"), cv, h("p", { class: "tz" }, "🕑 Data India time (Asia/Kolkata) me"),
-        h("div", { class: "scrollx" }, h("table", { class: "tbl" }, h("thead", null, h("tr", null, h("th", null, "DATE"), h("th", null, "VIEWS"), h("th", null, "EARNINGS"))), tbody)))]);
+        h("div", { class: "scrollx" }, h("table", { class: "tbl" }, h("thead", null, h("tr", null, h("th", null, "DATE"), h("th", null, "VISITS"), h("th", null, "EARNINGS"))), tbody)))]);
     [].forEach.call(main.children, function (c, i) { if (i < 3) c.style.marginBottom = "14px"; });
     main.querySelector(".grid2").style.marginBottom = "14px";
     function load(m) {
       api("GET", "/api/me/stats?month=" + encodeURIComponent(m)).then(function (r) {
         if (!r || !r.ok) { toast(em(r)); return; }
         setMoney(r.money);
-        tb.textContent = usd(r.today.usd); tv.textContent = num(r.today.views) + " paid views"; ex.textContent = "~" + usd(r.expected);
-        sv.textContent = num(r.money.views); se.textContent = usd(r.money.earned); sr.textContent = usd(r.money.refEarned); sc.textContent = num(Math.round(r.per1000Usd * PPU)) + " pts";
+        tb.textContent = usd(r.today.usd); tv.textContent = num(r.today.views) + " paid visits"; ex.textContent = "~" + usd(r.expected);
+        sv.textContent = num(r.money.views); se.textContent = usd(r.money.earned); sr.textContent = usd(r.money.refEarned); sc.textContent = num(Math.round((r.short1000Usd != null ? r.short1000Usd : r.per1000Usd) * PPU)) + " pts";
         sel.textContent = ""; r.months.forEach(function (x) { sel.appendChild(h("option", { value: x, selected: x === r.month }, monName(x))); });
         var todayK = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10); tbody.textContent = ""; r.days.filter(function (d) { return d.day <= todayK; }).reverse().forEach(function (d) { tbody.appendChild(h("tr", null, h("td", null, d.day), h("td", { class: "v" }, num(d.views)), h("td", null, usd(d.usd)))); });
         chart(cv, r.days);
@@ -253,23 +257,77 @@
   /* ---------- 2) my posts ---------- */
   function pPosts(main) {
     var list = h("div", { class: "box" }, h("p", { class: "empty" }, "⏳ …"));
-    add(main, [h("h2", null, "🎞 My Posts"), list]);
+    add(main, [h("h2", null, "🔗 My Links"), list]);
     api("GET", "/api/me/posts").then(function (r) {
       list.textContent = "";
       if (!r || !r.ok) { list.appendChild(h("p", { class: "empty" }, em(r))); return; }
-      if (!r.posts.length) { list.appendChild(h("div", { class: "empty" }, h("p", null, "Abhi koi post nahi."), h("a", { class: "btn", href: "#/upload" }, "☁ Pehli post upload karo"))); return; }
-      list.appendChild(h("p", { class: "mu sm" }, "Kul " + num(r.totals.views) + " views · " + usd(r.totals.usd)));
+      if (!r.posts.length) { list.appendChild(h("div", { class: "empty" }, h("p", null, "Abhi koi link nahi."), h("a", { class: "btn", href: "#/create" }, "🔗 Pehla link banao"))); return; }
+      list.appendChild(h("p", { class: "mu sm" }, "Kul " + num(r.totals.views) + " visits · " + usd(r.totals.usd) + " · ginti har ~10 sec me update hoti hai"));
       r.posts.forEach(function (p) {
-        var row = h("div", { class: "post" }, h("div", { class: "t" }, h("b", null, (p.hidden ? "🚫 " : "") + (p.title || "(bina title)")), h("small", { class: "mu" }, new Date(p.createdAt).toLocaleDateString("en-IN") + " · 👁 " + num(p.views) + " · " + usd(p.usd) + (p.hidden ? " · report hone se chhupi" : "")),
+        var sh = p.kind === "short", sub = new Date(p.createdAt).toLocaleDateString("en-IN") + (sh ? " · 👆 " + num(p.clicks) + " clicks · ✅ " + num(p.views) + " paid visits" : " · 🎞 purani post · 👁 " + num(p.views)) + " · " + usd(p.usd) + (p.via === "api" ? " · API" : "") + (p.hidden ? " · 🚫 report hone se band" : "");
+        var row = h("div", { class: "post" }, h("div", { class: "t" }, h("b", null, (p.hidden ? "🚫 " : "") + (p.title || (sh ? p.link.replace(/^https?:\/\//, "") : "(bina title)"))), h("small", { class: "mu" }, sub), sh && p.link2 ? h("small", { class: "mu dest" }, "➜ " + p.link2.slice(0, 80)) : null,
           h("div", { class: "acts" }, h("button", { class: "btn sm", on: { click: function () { copy(p.link, "🔗 Link copy ho gaya"); } } }, "🔗 Copy"),
             h("button", { class: "btn sm ghost", on: { click: function () { share((p.title || "Ye dekho") + " 👇", p.link); } } }, "📤 Share"),
-            h("button", { class: "btn sm ghost", on: { click: function (e) { if (!confirm("Ye post delete karein? Link band ho jayega.")) return; var b = e.currentTarget; b.disabled = true; api("DELETE", "/api/me/posts/" + p.viewId).then(function (x) { if (x && x.ok) { row.remove(); toast("🗑 Delete ho gaya"); } else { b.disabled = false; toast(em(x)); } }); } } }, "🗑"))));
+            h("button", { class: "btn sm ghost", on: { click: function (e) { if (!confirm("Ye link delete karein? Link band ho jayega (ab tak ki kamai account me bachi rahegi).")) return; var b = e.currentTarget; b.disabled = true; api("DELETE", "/api/me/posts/" + p.viewId).then(function (x) { if (x && x.ok) { row.remove(); toast("🗑 Delete ho gaya"); } else { b.disabled = false; toast(em(x)); } }); } } }, "🗑"))));
         list.appendChild(row);
       });
     });
   }
 
-  /* ---------- 3) upload ---------- */
+  /* ---------- 3) v50: 🔗 Create Link (shortener) ---------- */
+  function pCreate(main) {
+    var u = h("input", { class: "inp", type: "url", inputmode: "url", maxlength: "2000", placeholder: "https://… (koi bhi link: YouTube, Telegram, file, app)", id: "su" });
+    var ti = h("input", { class: "inp", maxlength: "80", placeholder: "Jaise: Pushpa 2 (480p) · optional", id: "st" });
+    var al = h("input", { class: "inp", maxlength: "32", placeholder: "Apna naam (optional) — jaise pushpa2-hd", id: "sa", autocapitalize: "off", spellcheck: "false" });
+    var ls = h("input", { type: "checkbox", id: "sl", checked: true }), err = h("p", { class: "err" }), btn = h("button", { class: "btn full" }, "🔗 Short link banao"), out = h("div");
+    btn.style.marginTop = "14px";
+    btn.addEventListener("click", function () {
+      err.textContent = ""; var U = u.value.trim();
+      if (!/^https?:\/\/\S+\.\S+/i.test(U)) { err.textContent = ERR.bad_url; return; }
+      if (al.value.trim() && !/^[A-Za-z0-9_-]{6,32}$/.test(al.value.trim())) { err.textContent = ERR.bad_alias; return; }
+      btn.disabled = true; btn.textContent = "⏳ Ban raha hai…";
+      api("POST", "/api/me/links", { url: U, title: ti.value.trim(), alias: al.value.trim(), list: ls.checked, agree: true }).then(function (r) {
+        btn.disabled = false; btn.textContent = "🔗 Short link banao";
+        if (!r || !r.ok) { err.textContent = em(r); return; }
+        u.value = ""; ti.value = ""; al.value = "";
+        var li = h("input", { class: "inp", readonly: true, value: r.short });
+        out.textContent = ""; add(out, h("div", { class: "box" }, h("h3", null, r.old ? "♻️ Ye link pehle se bana hai" : "🎉 Short link taiyaar!"), h("p", { class: "mu sm" }, "Share karo — har asli visit par kamai."),
+          h("div", { class: "linkbox" }, li, h("button", { class: "btn sm", on: { click: function () { copy(r.short, "🔗 Copy ho gaya"); } } }, "Copy")),
+          h("div", { class: "acts" }, h("button", { class: "btn sm green", on: { click: function () { share("Ye dekho 👇", r.short); } } }, "📤 Share"), h("a", { class: "btn sm ghost", href: "#/posts" }, "🔗 My Links"))));
+        out.firstChild.style.marginTop = "14px"; out.querySelector(".acts").style.marginTop = "10px";
+      });
+    });
+    var rate = (CFG && CFG.short1000Usd) || 2, wait = (CFG && CFG.shortWait) || 10;
+    add(main, [h("h2", null, "🔗 Create Link"), h("div", { class: "box" },
+      h("p", { class: "mu sm" }, "1,000 asli visits = " + num(Math.round(rate * PPU)) + " pts ($" + rate + "). Link kholne wala ek chhota code likhta hai, " + wait + " sec rukta hai, phir aapka link khulta hai."),
+      h("label", { class: "f", for: "su" }, "🔗 Lamba link"), u, h("label", { class: "f", for: "st" }, "Title (optional)"), ti, h("label", { class: "f", for: "sa" }, "Short naam (optional)"), al,
+      h("label", { class: "chk", for: "sl" }, ls, " Mini App ki \"Sabke links\" list me dikhao (title zaroori)"),
+      h("p", { class: "mu sm" }, "Link banakar aap maante ho ki ", h("a", { href: "/terms", target: "_blank" }, "rules"), " ke hisaab se hai: chori ki movie / gaana / app, 18+, scam, virus mana hai. Aise link report hone par band ho jaate hain aur kamai cancel."), err, btn), out,
+      h("div", { class: "box" }, h("h3", null, "🤖 Bot se link banana hai?"), h("p", { class: "mu sm" }, "Movies bot ya kisi bhi bot me API key lagao — har link apne aap short ho jayega."), h("a", { class: "btn sm", href: "#/api" }, "🔑 API key dekho"))]);
+    [].forEach.call(main.querySelectorAll(".box"), function (b) { b.style.marginBottom = "14px"; });
+  }
+
+  /* ---------- v50: 🔑 API (movies bot ke liye) ---------- */
+  function pApi(main) {
+    var box = h("div", { class: "box" }, h("p", { class: "empty" }, "⏳ …")); add(main, [h("h2", null, "🔑 API — bot ke liye"), box]);
+    function draw(r) {
+      box.textContent = "";
+      if (!r || !r.ok) { box.appendChild(h("p", { class: "empty" }, em(r))); return; }
+      var host = String(r.base || location.origin).replace(/^https?:\/\//, ""), ex = r.base + "/api?api=" + r.key + "&url=https://example.com/file", kb = h("input", { class: "inp", readonly: true, value: r.key });
+      function line(lbl, v) { var i = h("input", { class: "inp", readonly: true, value: v }); return [h("label", { class: "f" }, lbl), h("div", { class: "linkbox" }, i, h("button", { class: "btn sm", on: { click: function () { copy(v); } } }, "Copy"))]; }
+      add(box, [h("h3", null, "Aapki API key"), h("div", { class: "linkbox" }, kb, h("button", { class: "btn sm", on: { click: function () { copy(r.key, "🔑 Key copy ho gayi"); } } }, "Copy")),
+        h("p", { class: "mu sm" }, "⚠️ Key kisi ko mat do — is key se bane saare links ki kamai aapke account me aati hai."),
+        h("h3", null, "Movies bot me kaise lagayein"),
+        h("p", { class: "mu sm" }, "Zyadatar movies / file-store bot (jaise GPLinks wale) me ye 2 setting hoti hain:"),
+        line("SHORTLINK_URL (ya SHORTENER_SITE)", host), line("SHORTLINK_API (ya SHORTENER_API)", r.key),
+        h("h3", null, "Seedha API"), line("JSON jawab: { status, shortenedUrl }", ex), line("Sirf link (text)", ex + "&format=text"),
+        h("p", { class: "mu sm" }, "Optional: &alias=apna-naam · &title=Movie+naam · &list=1 (Mini App ki list me dikhe). Ek hi link dobara bhejo to wahi purana short link milta hai. Din me max " + num(r.daily) + " naye link."),
+        h("button", { class: "btn ghost full", on: { click: function (e) { if (!confirm("Nayi key banayein? Purani key turant band ho jayegi — bot me nayi key daalni padegi.")) return; e.currentTarget.disabled = true; api("POST", "/api/me/apikey/new").then(function (x) { if (x && x.ok) { r.key = x.key; draw(r); toast("🔑 Nayi key ban gayi"); } else toast(em(x)); }); } } }, "♻️ Nayi key banao")]);
+    }
+    api("GET", "/api/me/apikey").then(draw);
+  }
+
+  /* ---------- (purana) upload ---------- */
   function pUpload(main) {
     var ti = h("input", { class: "inp", maxlength: "80", placeholder: "Jaise: Aaj ka Free Fire trick 🔥", id: "ti" }), tx = h("textarea", { class: "inp", maxlength: "2000", placeholder: "Kuch likho… (link bhi daal sakte ho)", id: "tx" });
     var lk = h("input", { class: "inp", type: "url", inputmode: "url", maxlength: "500", placeholder: "https://youtube.com/… ya koi bhi link", id: "lk" });
@@ -372,7 +430,7 @@
         h("div", { class: "grid2" }, stat("👥", "#123524", "#4ade80", h("b", null, num(r.count)), "Dost judhe"), stat("$", "#2a1d55", "#a78bfa", h("b", null, usd(r.earned)), "Referral kamai"))]);
       box.querySelector(".grid2").style.marginTop = "14px";
       if (r.list.length) { var ul = h("div"); r.list.forEach(function (x) { ul.appendChild(h("div", { class: "post" }, h("div", { class: "t" }, h("b", null, x.name), h("small", { class: "mu" }, "Juda: " + new Date(x.at).toLocaleDateString("en-IN"))))); }); box.appendChild(ul); }
-      box.appendChild(h("button", { class: "btn green full", on: { click: function () { share("ASB Upload par photo / baat daalo aur views se kamao 💸", link); } } }, "📤 Link share karo")).style.marginTop = "14px";
+      box.appendChild(h("button", { class: "btn green full", on: { click: function () { share("ASB Links par apna link short karo aur har visit par kamao 💸", link); } } }, "📤 Link share karo")).style.marginTop = "14px";
     });
   }
 

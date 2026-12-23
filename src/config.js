@@ -51,6 +51,18 @@ function load(over = {}) {
     PHONE_WD_LOCK: String(e.PHONE_WD_LOCK || "true").toLowerCase() !== "false",
     UNLOCK_FEE_INR: num(e.UNLOCK_FEE_INR, 40),
     UNLOCK_UPI: String(e.UNLOCK_UPI || "8272866881@fam").trim(),
+    // v50: 🔗 shortener — link kholne wala captcha + thoda intezaar karke asli link par jaata hai; har asli visit par link banane wale ko kamai
+    SHORT_PER_1000_USD: num(e.SHORT_PER_1000_USD, 2),       // 1000 asli visits = $2 (default) — post views se alag rate
+    SHORT_WAIT_SECONDS: num(e.SHORT_WAIT_SECONDS, 10),      // captcha ke baad itne second ruko, phir "Link kholo"
+    SHORT_IP_DAILY_CAP: num(e.SHORT_IP_DAILY_CAP, 30),      // ek IP se 24h me max itne paid visits (saare links mila kar)
+    SHORT_HOP_DAILY_CAP: num(e.SHORT_HOP_DAILY_CAP, 3000), // ek asli connection (proxy hop) se din me max paid visits — header badal kar farming na ho
+    SHORT_IDLE_DAYS: num(e.SHORT_IDLE_DAYS, 60),            // itne din koi visit nahi to link hat jata hai (kamai account me bachi rehti hai)
+    SHORT_API_DAILY: num(e.SHORT_API_DAILY, 5000),          // ek account din me max itne naye link (API + website)
+    SHORT_REPORT_HIDE_AT: num(e.SHORT_REPORT_HIDE_AT, 3),   // itne alag logon ki report par link band (admin wapas khol sakta hai)
+    SHORT_ADS: String(e.SHORT_ADS || "on").toLowerCase() !== "off",
+    // ads ki setting Main App se aati hai (bot me /ads) — yahan sirf address. Khali = MAIN_APP_URL/api/webad
+    AD_CFG_URL: trimUrl(e.AD_CFG_URL) || (MAIN_APP_URL ? MAIN_APP_URL + "/api/webad" : ""),
+    SHORT_BLOCK_DOMAINS: String(e.SHORT_BLOCK_DOMAINS || "").split(",").map((x) => x.trim().toLowerCase().replace(/^www\./, "")).filter(Boolean),
   };
 }
 module.exports = { load, originOf };

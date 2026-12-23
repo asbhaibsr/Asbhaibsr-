@@ -22,7 +22,7 @@ const clean = (v, n) => String(v || "").replace(/[\u0000-\u001f<>]/g, "").trim()
 
 function mount(app, store, cfg, h) {
   const { S, jsonBody, ipOf, ownerHashOf } = h; const touch = h.touch || (() => {});
-  const rate = cfg.PAYOUT_PER_VIEW_USD;
+  const rate = cfg.PAYOUT_PER_VIEW_USD, srate = cfg.SHORT_PER_1000_USD / 1000;     // v50: shortener visit ka alag rate
   const dayKey = (ms) => new Date(ms + cfg.TZ_OFFSET_MIN * 60000).toISOString().slice(0, 10);
   const rlAuth = limiter({ windowMs: 10 * 60e3, max: 15, key: (r) => "a|" + ipOf(r) });
   const rlMe = limiter({ windowMs: 60e3, max: 90, key: (r) => "me|" + ipOf(r) });
@@ -65,12 +65,12 @@ function mount(app, store, cfg, h) {
     return 0;
   }
   async function money(a) {
-    const views = await store.viewsByAcct(a._id);
+    const views = await store.viewsByAcct(a._id), sviews = await store.sviewsByAcct(a._id);
     const ref = await store.refInfo(a._id);
-    const earned = r6(views * rate), refEarned = r6(ref.views * rate * cfg.REF_PCT / 100);
+    const earned = r6(views * rate + sviews * srate), refEarned = r6((ref.views * rate + (ref.sviews || 0) * srate) * cfg.REF_PCT / 100);
     const wd = await store.sumWithdrawals(a._id);
     const available = Math.max(0, r6(earned + refEarned - wd.paid));
-    return { views, earned, refEarned, refCount: ref.count, pending: r6(wd.pending), withdrawn: r6(wd.done), available };
+    return { views: views + sviews, postViews: views, linkVisits: sviews, earned, refEarned, refCount: ref.count, pending: r6(wd.pending), withdrawn: r6(wd.done), available };
   }
 
   // ---------- signup / login ----------
@@ -102,7 +102,7 @@ function mount(app, store, cfg, h) {
   // ---------- me ----------
   app.get("/api/me", rlMe, async (req, res) => {
     const a = await need(req, res); if (!a) return;
-    res.json({ ok: true, me: pub(a), money: await money(a), cfg: { perViewUsd: rate, per1000Usd: r6(rate * 1000), ptsPerUsd: cfg.PTS_PER_USD, inactiveDays: cfg.INACTIVE_DAYS, minWithdrawUsd: cfg.MIN_WITHDRAW_USD, refPct: cfg.REF_PCT, methods: METHODS, support: cfg.SUPPORT_URL } });
+    res.json({ ok: true, me: pub(a), money: await money(a), cfg: { perViewUsd: rate, per1000Usd: r6(rate * 1000), short1000Usd: cfg.SHORT_PER_1000_USD, shortWait: cfg.SHORT_WAIT_SECONDS, ptsPerUsd: cfg.PTS_PER_USD, inactiveDays: cfg.INACTIVE_DAYS, minWithdrawUsd: cfg.MIN_WITHDRAW_USD, refPct: cfg.REF_PCT, methods: METHODS, support: cfg.SUPPORT_URL } });
   });
   app.post("/api/me/password", rlAuth, jsonBody, async (req, res) => {
     const a = await need(req, res); if (!a) return;
@@ -131,23 +131,24 @@ function mount(app, store, cfg, h) {
     let month = String(req.query.month || today.slice(0, 7)); if (!/^\d{4}-\d{2}$/.test(month)) month = today.slice(0, 7);
     const [y, mo] = month.split("-").map(Number), days = new Date(Date.UTC(y, mo, 0)).getUTCDate();
     const rows = await store.dailyRange(a._id, month + "-01", month + "-" + String(days).padStart(2, "0"));
-    const by = {}; rows.forEach((r) => { by[r.day] = r.views || 0; });
-    const list = []; for (let d = 1; d <= days; d++) { const k = month + "-" + String(d).padStart(2, "0"); list.push({ day: k, views: by[k] || 0, usd: r6((by[k] || 0) * rate) }); }
+    const usdOf = (r) => (r ? (r.views || 0) * rate + (r.sv || 0) * srate : 0), cnt = (r) => (r ? (r.views || 0) + (r.sv || 0) : 0);
+    const by = {}; rows.forEach((r) => { by[r.day] = r; });
+    const list = []; for (let d = 1; d <= days; d++) { const k = month + "-" + String(d).padStart(2, "0"); list.push({ day: k, views: cnt(by[k]), usd: r6(usdOf(by[k])) }); }
     const last7 = await store.dailyRange(a._id, dayKey(now - 7 * 86400000), dayKey(now - 86400000));
-    const avg7 = last7.reduce((s, r) => s + (r.views || 0), 0) / 7;
+    const avg7usd = last7.reduce((s, r) => s + usdOf(r), 0) / 7;
     const tRow = (await store.dailyRange(a._id, today, today))[0];
-    const tv = tRow ? tRow.views || 0 : 0;
+    const tv = cnt(tRow);
     const months = []; const c0 = new Date(a.createdAt || now); const cy = c0.getUTCFullYear(), cm = c0.getUTCMonth();
     for (let k = 0; k < 24; k++) { const d = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1 - k, 1)); if (d.getUTCFullYear() < cy || (d.getUTCFullYear() === cy && d.getUTCMonth() < cm)) break; months.push(d.toISOString().slice(0, 7)); }
-    res.json({ ok: true, month, months: months.length ? months : [today.slice(0, 7)], days: list, today: { views: tv, usd: r6(tv * rate) },
-      expected: r6(avg7 * rate), money: await money(a), per1000Usd: r6(rate * 1000), tz: "Asia/Kolkata" });
+    res.json({ ok: true, month, months: months.length ? months : [today.slice(0, 7)], days: list, today: { views: tv, usd: r6(usdOf(tRow)) },
+      expected: r6(avg7usd), money: await money(a), per1000Usd: r6(rate * 1000), short1000Usd: cfg.SHORT_PER_1000_USD, tz: "Asia/Kolkata" });
   });
 
   // ---------- referrals ----------
   app.get("/api/me/referrals", rlMe, async (req, res) => {
     const a = await need(req, res); if (!a) return;
     const r = await store.refInfo(a._id);
-    res.json({ ok: true, code: a._id, pct: cfg.REF_PCT, count: r.count, earned: r6(r.views * rate * cfg.REF_PCT / 100), list: r.list });
+    res.json({ ok: true, code: a._id, pct: cfg.REF_PCT, count: r.count, earned: r6((r.views * rate + (r.sviews || 0) * srate) * cfg.REF_PCT / 100), list: r.list });
   });
 
   // ---------- withdraw ----------
@@ -194,8 +195,8 @@ function mount(app, store, cfg, h) {
     try {
       if (!pubCache.v || Date.now() - pubCache.at > 5 * 60e3) pubCache = { at: Date.now(), v: await store.publicStats() };
       res.set("Cache-Control", "public, max-age=120");
-      res.json({ ok: true, ...pubCache.v, per1000Usd: r6(rate * 1000), ptsPerUsd: cfg.PTS_PER_USD, minWithdrawUsd: cfg.MIN_WITHDRAW_USD, refPct: cfg.REF_PCT });
-    } catch (e) { res.json({ ok: true, views: 0, posts: 0, creators: 0, per1000Usd: r6(rate * 1000), ptsPerUsd: cfg.PTS_PER_USD, minWithdrawUsd: cfg.MIN_WITHDRAW_USD, refPct: cfg.REF_PCT }); }
+      res.json({ ok: true, ...pubCache.v, per1000Usd: r6(rate * 1000), short1000Usd: cfg.SHORT_PER_1000_USD, ptsPerUsd: cfg.PTS_PER_USD, minWithdrawUsd: cfg.MIN_WITHDRAW_USD, refPct: cfg.REF_PCT });
+    } catch (e) { res.json({ ok: true, views: 0, posts: 0, links: 0, creators: 0, per1000Usd: r6(rate * 1000), short1000Usd: cfg.SHORT_PER_1000_USD, ptsPerUsd: cfg.PTS_PER_USD, minWithdrawUsd: cfg.MIN_WITHDRAW_USD, refPct: cfg.REF_PCT }); }
   });
 
   // ---------- admin: payouts ----------
@@ -234,6 +235,6 @@ function mount(app, store, cfg, h) {
     res.json({ ok: await store.updateAccount(String(req.params.id), { banned: (req.body || {}).banned !== false }) });
   });
 
-  return { acctOf };
+  return { acctOf, need, isAdmin };
 }
 module.exports = { mount, pwHash, pwOk };

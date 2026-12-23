@@ -32,7 +32,7 @@ class MemoryStore {
   }
   async claimOwner(h, a) { let n = 0; for (const p of this.posts.values()) if (p.ownerHash === h && !p.acct) { p.acct = a; n++; } return n; }
   async deleteOwned(id, h) { const p = this.posts.get(id); if (!p || p.ownerHash !== h) return false; this.posts.delete(id); return true; }
-  async deleteByAcct(id, a) { const p = this.posts.get(id); if (!p || p.acct !== a) return false; this.posts.delete(id); return true; }
+  async deleteByAcct(id, a) { const p = this.posts.get(id); if (!p || p.acct !== a) return false; const x = this.accounts.get(a), f = p.kind === "short" ? "archSViews" : "archViews"; if (x && p.views) x[f] = (x[f] || 0) + p.views; this.posts.delete(id); return true; }
   async setHidden(id, hidden) { const p = this.posts.get(id); if (!p) return false; p.hidden = !!hidden; return true; }
   async incViews(id) { const p = this.posts.get(id); if (p) p.views = (p.views || 0) + 1; }
   async getSession(key) { const s = this.sessions.get(key); return s ? { ...s } : null; }
@@ -64,7 +64,22 @@ class MemoryStore {
   async updateAccount(id, set) { const a = this.accounts.get(id); if (!a) return false; Object.assign(a, set); return true; }
   async incDaily(acct, day) { const k = acct + ":" + day; const d = this.daily.get(k) || { _id: k, acct, day, views: 0 }; d.views++; this.daily.set(k, d); }
   async dailyRange(acct, from, to) { return [...this.daily.values()].filter((d) => d.acct === acct && d.day >= from && d.day <= to).sort((a, b) => (a.day < b.day ? -1 : 1)); }
-  async viewsByAcct(acct) { let n = (this.accounts.get(acct) || {}).archViews || 0; for (const p of this.posts.values()) if (p.acct === acct) n += p.views || 0; return n; }
+  async viewsByAcct(acct) { let n = (this.accounts.get(acct) || {}).archViews || 0; for (const p of this.posts.values()) if (p.acct === acct && p.kind !== "short") n += p.views || 0; return n; }
+  // v50: shortener — link visits (alag rate)
+  async sviewsByAcct(acct) { let n = (this.accounts.get(acct) || {}).archSViews || 0; for (const p of this.posts.values()) if (p.acct === acct && p.kind === "short") n += p.views || 0; return n; }
+  async findShortByUrl(acct, url) { for (const p of this.posts.values()) if (p.kind === "short" && p.acct === acct && p.link === url) return { ...p }; return null; }
+  async countShortSince(acct, since) { let n = 0; for (const p of this.posts.values()) if (p.kind === "short" && p.acct === acct && p.createdAt >= since) n++; return n; }
+  async flushShort(hits, daily) {
+    for (const [id, x] of hits) { const p = this.posts.get(id); if (!p) continue; p.views = (p.views || 0) + x.views; p.clicks = (p.clicks || 0) + x.clicks; if (x.last) p.lastHit = Math.max(p.lastHit || 0, x.last); }
+    for (const [k, n] of daily) { const i = k.indexOf(":"), acct = k.slice(0, i), day = k.slice(i + 1); const d = this.daily.get(k) || { _id: k, acct, day, views: 0 }; d.sv = (d.sv || 0) + n; this.daily.set(k, d); }
+  }
+  async feedLinks(before, limit) {
+    return [...this.posts.values()].filter((p) => p.kind === "short" && p.list && !p.hidden && p.createdAt < before).sort((a, b) => b.createdAt - a.createdAt).slice(0, limit).map((p) => ({ ...p }));
+  }
+  async setReports(id, n) { const p = this.posts.get(id); if (p) p.reports = n; }
+  async getAccountByApiKey(k) { for (const a of this.accounts.values()) if (a.apiKey === k) return { ...a }; return null; }
+  async adminReported() { return [...this.posts.values()].filter((p) => (p.reports || 0) > 0).sort((a, b) => (b.reports || 0) - (a.reports || 0)).slice(0, 200).map((p) => { const c = { ...p }; delete c.image; return c; }); }
+  async purgeIdleShort(cutoff) { let n = 0; for (const p of [...this.posts.values()]) if (p.kind === "short" && (p.lastHit || p.createdAt || 0) < cutoff) { const a = this.accounts.get(p.acct); if (a) a.archSViews = (a.archSViews || 0) + (p.views || 0); this.posts.delete(p._id); n++; } return n; }
   // v15: 21 din purane (na khule) accounts ke link hatao — views account me "archViews" ban kar bache rehte hain
   // v15.1: Mini App "Reels" — naye posts pehle (locked, sirf title / naam / views)
   async feed(before, limit) {
@@ -80,7 +95,7 @@ class MemoryStore {
     for (const p of [...this.posts.values()]) {
       const old = p.acct ? dead.has(p.acct) : ((p.ownerSeen || p.createdAt || 0) < cutoff);
       if (!old) continue;
-      if (p.acct) { const a = this.accounts.get(p.acct); if (a) a.archViews = (a.archViews || 0) + (p.views || 0); }
+      if (p.acct) { const a = this.accounts.get(p.acct); const f = p.kind === "short" ? "archSViews" : "archViews"; if (a) a[f] = (a[f] || 0) + (p.views || 0); }
       this.posts.delete(p._id); n++;
       for (const k of [...this.sessions.keys()]) if (k.startsWith(p._id + ":")) this.sessions.delete(k);
       this.reports.delete(p._id);
@@ -90,8 +105,8 @@ class MemoryStore {
   }
   async refInfo(acct) {
     const kids = [...this.accounts.values()].filter((a) => a.refBy === acct);
-    let views = 0; for (const k of kids) views += await this.viewsByAcct(k._id);
-    return { count: kids.length, views, list: kids.slice(0, 50).map((k) => ({ name: k.name || "Creator", at: k.createdAt })) };
+    let views = 0, sviews = 0; for (const k of kids) { views += await this.viewsByAcct(k._id); sviews += await this.sviewsByAcct(k._id); }
+    return { count: kids.length, views, sviews, list: kids.slice(0, 50).map((k) => ({ name: k.name || "Creator", at: k.createdAt })) };
   }
   async createWithdrawal(doc) { this.wd.set(doc._id, { ...doc }); return { ...doc }; }
   async listWithdrawals(acct) { return [...this.wd.values()].filter((w) => w.acct === acct).sort((a, b) => b.at - a.at); }
@@ -112,8 +127,8 @@ class MemoryStore {
   async adminUnlocks(status) { return [...(this.ul || new Map()).values()].filter((u) => !status || u.status === status).sort((a, b) => b.at - a.at).slice(0, 200); }
   async setUnlock(id, from, set) { const u = (this.ul || new Map()).get(id); if (!u || u.status !== from) return null; const old = { ...u }; Object.assign(u, set); return old; }
   async publicStats() {
-    let views = 0; for (const p of this.posts.values()) views += p.views || 0;
-    return { views, posts: this.posts.size, creators: this.accounts.size };
+    let views = 0, links = 0; for (const p of this.posts.values()) { views += p.views || 0; if (p.kind === "short") links++; }
+    return { views, posts: this.posts.size, links, creators: this.accounts.size };
   }
 }
 
@@ -143,6 +158,12 @@ class MongoStore {
     await this.ul.createIndex({ utr: 1 }, { unique: true });
     await this.ul.createIndex({ acct: 1, at: -1 });
     await this.ul.createIndex({ status: 1, at: -1 });
+    // v50: shortener
+    await this.posts.createIndex({ acct: 1, link: 1 }, { partialFilterExpression: { kind: "short" } });
+    await this.posts.createIndex({ kind: 1, list: 1, createdAt: -1 });
+    await this.posts.createIndex({ kind: 1, lastHit: 1 });
+    await this.posts.createIndex({ reports: -1 }, { partialFilterExpression: { reports: { $gt: 0 } } });
+    await this.accounts.createIndex({ apiKey: 1 }, { unique: true, partialFilterExpression: { apiKey: { $type: "string" } } });
     this.uviews = db.collection("user_views");
     await this.uviews.createIndex({ uid: 1, at: -1 });
     await this.uviews.createIndex({ viewId: 1 });
@@ -161,7 +182,10 @@ class MongoStore {
   }
   async claimOwner(h, a) { const r = await this.posts.updateMany({ ownerHash: h, acct: { $in: [null, ""] } }, { $set: { acct: a } }); return r.modifiedCount; }
   async deleteOwned(id, h) { const r = await this.posts.deleteOne({ _id: id, ownerHash: h }); return r.deletedCount === 1; }
-  async deleteByAcct(id, a) { const r = await this.posts.deleteOne({ _id: id, acct: a }); return r.deletedCount === 1; }
+  async deleteByAcct(id, a) {      // v50: delete karne par bhi kamai account me bachi rahe
+    const p = await this.posts.findOneAndDelete({ _id: id, acct: a }, { projection: { views: 1, kind: 1 } }); const d = p && p.value !== undefined ? p.value : p;
+    if (!d) return false; if (d.views) await this.accounts.updateOne({ _id: a }, { $inc: { [d.kind === "short" ? "archSViews" : "archViews"]: d.views } }); return true;
+  }
   async setHidden(id, hidden) { const r = await this.posts.updateOne({ _id: id }, { $set: { hidden: !!hidden } }); return r.matchedCount === 1; }
   async incViews(id) { await this.posts.updateOne({ _id: id }, { $inc: { views: 1 } }); }
   async getSession(key) { return this.sessions.findOne({ _id: key }); }
@@ -191,10 +215,35 @@ class MongoStore {
   async updateAccount(id, set) { const r = await this.accounts.updateOne({ _id: id }, { $set: set }); return r.matchedCount === 1; }
   async incDaily(acct, day) { await this.daily.updateOne({ _id: acct + ":" + day }, { $inc: { views: 1 }, $setOnInsert: { acct, day } }, { upsert: true }); }
   async dailyRange(acct, from, to) { return this.daily.find({ acct, day: { $gte: from, $lte: to } }).sort({ day: 1 }).toArray(); }
-  async viewsByAcct(acct) {
-    const r = await this.posts.aggregate([{ $match: { acct } }, { $group: { _id: null, v: { $sum: "$views" } } }]).toArray();
-    const a = await this.accounts.findOne({ _id: acct }, { projection: { archViews: 1 } });
-    return (r.length ? r[0].v || 0 : 0) + ((a && a.archViews) || 0);
+  async _vs(acct) {      // v50: ek hi query me post views + shortener visits
+    const r = await this.posts.aggregate([{ $match: { acct } }, { $group: { _id: null,
+      v: { $sum: { $cond: [{ $eq: ["$kind", "short"] }, 0, "$views"] } }, s: { $sum: { $cond: [{ $eq: ["$kind", "short"] }, "$views", 0] } } } }]).toArray();
+    const a = await this.accounts.findOne({ _id: acct }, { projection: { archViews: 1, archSViews: 1 } });
+    return { v: (r.length ? r[0].v || 0 : 0) + ((a && a.archViews) || 0), s: (r.length ? r[0].s || 0 : 0) + ((a && a.archSViews) || 0) };
+  }
+  async viewsByAcct(acct) { return (await this._vs(acct)).v; }
+  async sviewsByAcct(acct) { return (await this._vs(acct)).s; }
+  async findShortByUrl(acct, url) { return this.posts.findOne({ acct, link: url, kind: "short" }, { projection: { image: 0, text: 0 } }); }
+  async countShortSince(acct, since) { return this.posts.countDocuments({ acct, kind: "short", createdAt: { $gte: since } }); }
+  async flushShort(hits, daily) {
+    const ops = []; for (const [id, x] of hits) ops.push({ updateOne: { filter: { _id: id }, update: { $inc: { views: x.views, clicks: x.clicks }, ...(x.last ? { $max: { lastHit: x.last } } : {}) } } });
+    if (ops.length) await this.posts.bulkWrite(ops, { ordered: false });
+    const dops = []; for (const [k, n] of daily) { const i = k.indexOf(":"); dops.push({ updateOne: { filter: { _id: k }, update: { $inc: { sv: n }, $setOnInsert: { acct: k.slice(0, i), day: k.slice(i + 1) } }, upsert: true } }); }
+    if (dops.length) await this.daily.bulkWrite(dops, { ordered: false });
+  }
+  async feedLinks(before, limit) {
+    return this.posts.find({ kind: "short", list: true, hidden: { $ne: true }, createdAt: { $lt: before } }, { projection: { _id: 1, title: 1, acct: 1, clicks: 1, views: 1, createdAt: 1, photo: 1 } })
+      .sort({ createdAt: -1 }).limit(limit).toArray();
+  }
+  async getAccountByApiKey(k) { return this.accounts.findOne({ apiKey: k }); }
+  async setReports(id, n) { await this.posts.updateOne({ _id: id }, { $set: { reports: n } }); }
+  async adminReported() { return this.posts.find({ reports: { $gt: 0 } }, { projection: { image: 0 } }).sort({ reports: -1 }).limit(200).toArray(); }
+  async purgeIdleShort(cutoff, limit = 5000) {
+    const rows = await this.posts.find({ kind: "short", $or: [{ lastHit: { $lt: cutoff } }, { lastHit: { $exists: false }, createdAt: { $lt: cutoff } }] }, { projection: { _id: 1, acct: 1, views: 1 } }).limit(limit).toArray();
+    if (!rows.length) return 0;
+    const by = {}; rows.forEach((p) => { if (p.acct && p.views) by[p.acct] = (by[p.acct] || 0) + p.views; });
+    for (const a of Object.keys(by)) await this.accounts.updateOne({ _id: a }, { $inc: { archSViews: by[a] } });
+    const ids = rows.map((p) => p._id); await this.posts.deleteMany({ _id: { $in: ids } }); await this._wipe(ids); return ids.length;
   }
   async feed(before, limit) {
     return this.posts.find({ hidden: { $ne: true }, createdAt: { $lt: before } }, { projection: { image: 0, text: 0, ownerHash: 0, creatorIpHash: 0 } })
@@ -217,10 +266,10 @@ class MongoStore {
     const old = { $or: [{ lastSeen: { $lt: cutoff } }, { lastSeen: { $exists: false }, createdAt: { $lt: cutoff } }] };
     const accts = withPosts.length ? await this.accounts.find({ _id: { $in: withPosts }, ...old }, { projection: { _id: 1 } }).limit(limit).toArray() : [];
     for (const a of accts) {
-      const ps = await this.posts.find({ acct: a._id }, { projection: { _id: 1, views: 1 } }).toArray();
+      const ps = await this.posts.find({ acct: a._id }, { projection: { _id: 1, views: 1, kind: 1 } }).toArray();
       if (!ps.length) continue;
-      const ids = ps.map((p) => p._id), v = ps.reduce((x, p) => x + (p.views || 0), 0);
-      if (v) await this.accounts.updateOne({ _id: a._id }, { $inc: { archViews: v } });
+      const ids = ps.map((p) => p._id), v = ps.reduce((x, p) => x + (p.kind === "short" ? 0 : p.views || 0), 0), sv = ps.reduce((x, p) => x + (p.kind === "short" ? p.views || 0 : 0), 0);
+      if (v || sv) await this.accounts.updateOne({ _id: a._id }, { $inc: { archViews: v, archSViews: sv } });
       await this.posts.deleteMany({ _id: { $in: ids }, acct: a._id }); await this._wipe(ids); n += ids.length;
     }
     const anon = await this.posts.find({ acct: { $in: [null, ""] }, $or: [{ ownerSeen: { $lt: cutoff } }, { ownerSeen: { $exists: false }, createdAt: { $lt: cutoff } }] },
@@ -229,13 +278,14 @@ class MongoStore {
     return { posts: n };
   }
   async refInfo(acct) {
-    const kids = await this.accounts.find({ refBy: acct }, { projection: { name: 1, createdAt: 1, archViews: 1 } }).sort({ createdAt: -1 }).limit(500).toArray();
-    let views = kids.reduce((x, k) => x + (k.archViews || 0), 0);
+    const kids = await this.accounts.find({ refBy: acct }, { projection: { name: 1, createdAt: 1, archViews: 1, archSViews: 1 } }).sort({ createdAt: -1 }).limit(500).toArray();
+    let views = kids.reduce((x, k) => x + (k.archViews || 0), 0), sviews = kids.reduce((x, k) => x + (k.archSViews || 0), 0);
     if (kids.length) {
-      const r = await this.posts.aggregate([{ $match: { acct: { $in: kids.map((k) => k._id) } } }, { $group: { _id: null, v: { $sum: "$views" } } }]).toArray();
-      views += r.length ? r[0].v || 0 : 0;
+      const r = await this.posts.aggregate([{ $match: { acct: { $in: kids.map((k) => k._id) } } }, { $group: { _id: null,
+        v: { $sum: { $cond: [{ $eq: ["$kind", "short"] }, 0, "$views"] } }, s: { $sum: { $cond: [{ $eq: ["$kind", "short"] }, "$views", 0] } } } }]).toArray();
+      views += r.length ? r[0].v || 0 : 0; sviews += r.length ? r[0].s || 0 : 0;
     }
-    return { count: kids.length, views, list: kids.slice(0, 50).map((k) => ({ name: k.name || "Creator", at: k.createdAt })) };
+    return { count: kids.length, views, sviews, list: kids.slice(0, 50).map((k) => ({ name: k.name || "Creator", at: k.createdAt })) };
   }
   async createWithdrawal(doc) { await this.wd.insertOne(doc); return doc; }
   async listWithdrawals(acct) { return this.wd.find({ acct }).sort({ at: -1 }).limit(100).toArray(); }
@@ -256,8 +306,8 @@ class MongoStore {
   async adminUnlocks(status) { return this.ul.find(status ? { status } : {}).sort({ at: -1 }).limit(200).toArray(); }
   async setUnlock(id, from, set) { const r = await this.ul.findOneAndUpdate({ _id: id, status: from }, { $set: set }); return r && r.value !== undefined ? r.value : r; }
   async publicStats() {
-    const r = await this.posts.aggregate([{ $group: { _id: null, v: { $sum: "$views" }, n: { $sum: 1 } } }]).toArray();
-    return { views: r.length ? r[0].v || 0 : 0, posts: r.length ? r[0].n : 0, creators: await this.accounts.estimatedDocumentCount() };
+    const r = await this.posts.aggregate([{ $group: { _id: null, v: { $sum: "$views" }, n: { $sum: 1 }, l: { $sum: { $cond: [{ $eq: ["$kind", "short"] }, 1, 0] } } } }]).toArray();
+    return { views: r.length ? r[0].v || 0 : 0, posts: r.length ? r[0].n : 0, links: r.length ? r[0].l || 0 : 0, creators: await this.accounts.estimatedDocumentCount() };
   }
 }
 

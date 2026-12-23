@@ -46,4 +46,23 @@
     });
   }
   $("gu").addEventListener("click", loadUnlocks);
+  /* v50: report hue short links / posts — dekho, band karo ya wapas kholo */
+  function loadReported() {
+    $("e").textContent = ""; try { sessionStorage.setItem("asb_adm", $("k").value.trim()); } catch (e) {}
+    call("GET", "/api/admin/reported").then(function (r) {
+      var L = $("list"); L.textContent = "";
+      if (!r || !r.ok) { $("e").textContent = "Key galat hai ya server me dikkat"; return; }
+      if (!r.rows.length) { L.appendChild(el("p", "empty", "Koi report nahi")); return; }
+      r.rows.forEach(function (p) {
+        var c = el("div", "card"); c.style.marginTop = "12px";
+        c.appendChild(el("h3", null, (p.hidden ? "🚫 " : "🟢 ") + (p.kind === "short" ? "🔗 " : "🎞 ") + (p.title || p.id) + " · 🚩 " + p.reports));
+        c.appendChild(el("p", "mu sm", "Code: " + p.id + " · user: " + (p.acct || "—") + " · " + new Date(p.at).toLocaleString("en-IN")));
+        if (p.link) c.appendChild(el("p", "mu sm", "➜ " + p.link));
+        var b = el("button", "btn sm" + (p.hidden ? " green" : " ghost"), p.hidden ? "✅ Wapas kholo" : "🚫 Band karo");
+        b.addEventListener("click", function () { b.disabled = true; call("POST", (p.kind === "short" ? "/api/admin/links/" : "/api/admin/posts/") + encodeURIComponent(p.id) + "/hide", { hidden: !p.hidden }).then(function (o) { b.disabled = false; if (o && o.ok) loadReported(); else alert("Nahi hua"); }); });
+        c.appendChild(b); L.appendChild(c);
+      });
+    });
+  }
+  $("gr").addEventListener("click", loadReported);
 })();

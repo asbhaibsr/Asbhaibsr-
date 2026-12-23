@@ -164,3 +164,6 @@ main.pg{flex:1;min-width:0;padding:18px max(14px,2.5vw) 100px}
 .st3 img{width:min(92px,22vw);height:min(92px,22vw);object-fit:contain;filter:drop-shadow(0 8px 16px rgba(124,77,255,.35))}
 .st3 b{font-size:.95rem}.st3 small{opacity:.75;font-size:.72rem;line-height:1.25}
 @media (max-width:380px){.st3 b{font-size:.82rem}.st3 small{font-size:.66rem}}
+/* v50: shortener */
+.chk{display:flex;align-items:center;gap:8px;margin:12px 0 4px;font-size:.88rem;cursor:pointer}.chk input{width:18px;height:18px;flex:none}
+.post .dest{display:block;opacity:.65;word-break:break-all;font-size:.72rem}

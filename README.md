@@ -1,4 +1,35 @@
-# ASB Upload Site (Node.js + Express + MongoDB)
+# ASB Links + ASB Upload (Node.js + Express + MongoDB)
+
+## v50 · 🔗 ASB Links — link shortener (naya)
+
+- User account banata hai → **Create Link** me koi bhi lamba link daalta hai → short link milta hai: `https://<is-site>/<code>`.
+- Link kholne wala: saaf page (ads + ASB ki jaankari) → **captcha code** likhta hai → `SHORT_WAIT_SECONDS` (10 sec) rukta hai → "Link kholo" → asli link.
+- Har asli visit par link banane wale ki kamai: `SHORT_PER_1000_USD` (default **$2 / 1000 visits**). Withdraw, ek-phone-ek-free-withdraw, referral — sab purane rule.
+- **API (movies bot):** Dashboard → API me key. Format GPLinks jaisa:
+  `GET /api?api=KEY&url=https://...` → `{"status":"success","shortenedUrl":"https://<site>/<code>"}` · `&format=text` = sirf link · `&alias=naam` · `&title=...` · `&list=1`.
+  Movies bot me: `SHORTLINK_URL=<site domain>`, `SHORTLINK_API=<key>`.
+- Ads: Main App ki website ad setting (bot me `/ads`, Main App `/api/webad`) se apne aap. `SHORT_ADS=off` se band.
+- Report: link page par 🚩. `SHORT_REPORT_HIDE_AT` (3) alag logon ki report par link band. Admin: `/admin.html` → "🚩 Report hue links".
+- Rules page: `/terms`.
+- Tez rehne ke liye: page memory me gzip, link 60 sec cache, visits ki ginti memory me aur har 10 sec MongoDB me ek saath.
+
+| Variable | Default | Matlab |
+|---|---|---|
+| `PUBLIC_URL` | request ka host | short link ka address, jaise `https://up.asbrewards.online` (zaroor daalo) |
+| `SHORT_PER_1000_USD` | 2 | 1000 asli visits ki kamai ($) |
+| `SHORT_WAIT_SECONDS` | 10 | captcha ke baad intezaar |
+| `SHORT_IP_DAILY_CAP` | 30 | ek IP se din me max paid visits (saare links) |
+| `SHORT_HOP_DAILY_CAP` | 3000 | ek asli connection se din me max paid visits (header badal kar farming rokne ke liye) |
+| `SHORT_API_DAILY` | 5000 | ek account din me max naye link |
+| `SHORT_IDLE_DAYS` | 60 | itne din koi visit na ho to link hat jata hai (kamai bachi rehti hai) |
+| `SHORT_REPORT_HIDE_AT` | 3 | itni reports par link band |
+| `SHORT_BLOCK_DOMAINS` | — | comma list, in domains ke link nahi bante |
+| `SHORT_ADS` | on | `off` = link page par ads nahi |
+| `AD_CFG_URL` | `MAIN_APP_URL/api/webad` | ads ki setting kahan se aaye |
+
+---
+
+## Purana: ASB Upload (post + 2 min view)
 
 User yahan **photo / chhoti baat** upload karta hai → ek link milta hai:
 `https://YOUR-MAIN-APP-URL/?view=<viewId>`.

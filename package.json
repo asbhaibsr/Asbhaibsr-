@@ -1,6 +1,6 @@
 {
   "name": "asb-upload-site",
-  "version": "1.0.0",
+  "version": "1.50.0",
   "private": true,
   "description": "ASB Upload Site - upload a photo/text, get a ?view=<id> link for the main app. Verified views (2 min unlock) are counted here.",
   "main": "server.js",

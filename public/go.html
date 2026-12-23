@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="robots" content="noindex">
+<title>ASB Links — aapka link taiyaar hai</title>
+<meta property="og:title" content="🔗 ASB Links — link kholne ke liye tap karo">
+<meta property="og:description" content="Ek chhota code likho aur aapka link khul jayega.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/go.css?v=50">
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="/" aria-label="ASB Links home"><i>🔗</i><b>ASB <span>Links</span></b></a>
+  <span class="safe">🛡 Safe link</span>
+</header>
+
+<form class="srch" action="https://www.google.com/search" method="get" target="_blank" rel="noopener" role="search">
+  <input name="q" type="search" placeholder="Google par search karo…" aria-label="Google par search karo" autocomplete="off">
+  <button type="submit" aria-label="Search">🔍</button>
+</form>
+
+<main id="main">
+  <section class="card step" id="s1" aria-live="polite">
+    <p class="kick">Step 1 / 2</p>
+    <h1 id="ttl">Aapka link taiyaar ho raha hai</h1>
+    <p class="mu">Link kholne ke liye neeche dikh raha <b>code</b> likho. Ye sirf ye dekhne ke liye hai ki aap insaan ho, robot nahi.</p>
+    <div class="cap"><img id="capimg" alt="Captcha code" width="190" height="62"><button type="button" class="ghost" id="newcap" aria-label="Naya code">↻</button></div>
+    <label class="f" for="ans">Code likho</label>
+    <input id="ans" class="inp" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Jaise: K7MPQ">
+    <p class="err" id="e1" role="alert"></p>
+    <button type="button" class="btn" id="go1" disabled>✅ Main robot nahi hoon · Aage</button>
+  </section>
+
+  <section class="card step" id="s2" hidden aria-live="polite">
+    <p class="kick">Step 2 / 2</p>
+    <h2>Bas thoda sa ruko…</h2>
+    <div class="ring"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" class="bg"/><circle cx="60" cy="60" r="52" class="fg" id="arc"/></svg><b id="sec">10</b></div>
+    <p class="mu" id="s2t">Aapka link surakshit tareeke se taiyaar ho raha hai.</p>
+    <p class="err" id="e2" role="alert"></p>
+    <button type="button" class="btn" id="go2" disabled>⏳ Ruko…</button>
+  </section>
+
+  <div id="spon"></div>
+
+  <section class="card up">
+    <p class="kick">ASB Links + ASB Upload</p>
+    <h2>Aap bhi link banao, <em>har visit par kamao</em></h2>
+    <p class="mu">Koi bhi link chhota karo — YouTube, Telegram, app, file. Log jitni baar kholenge, utni kamai. UPI, Paytm, PayPal par payout.</p>
+    <div class="st3">
+      <div><img src="/img/up2_upload.webp?v=1" alt="" loading="lazy" width="96" height="96"><b>1. Link daalo</b><small>Koi bhi https link</small></div>
+      <div><img src="/img/up2_share.webp?v=1" alt="" loading="lazy" width="96" height="96"><b>2. Share karo</b><small>WhatsApp, Telegram, Insta</small></div>
+      <div><img src="/img/up2_earn.webp?v=1" alt="" loading="lazy" width="96" height="96"><b>3. Visit = kamai</b><small>Har asli visit par pts</small></div>
+    </div>
+    <ul class="feat">
+      <li><img src="/img/up_link.webp" alt="" loading="lazy" width="28" height="28"> Website se ya <b>API</b> se link banao (movies bot ke liye bhi)</li>
+      <li><img src="/img/up_chart.webp" alt="" loading="lazy" width="28" height="28"> Roz ke clicks, visits aur kamai ka hisaab</li>
+      <li><img src="/img/up_wallet.webp" alt="" loading="lazy" width="28" height="28"> Withdraw UPI / Paytm / PayPal / Bank</li>
+      <li><img src="/img/up_lock.webp" alt="" loading="lazy" width="28" height="28"> Sirf asli log ginte hain — naqli clicks nahi</li>
+    </ul>
+    <a class="btn ghost" href="/#/signup">✨ Free account banao</a>
+  </section>
+</main>
+
+<footer class="foot">
+  <a href="/terms">Terms &amp; rules</a> · <button type="button" class="lnk" id="repb">🚩 Link report karo</button> · <a href="/">ASB Links</a>
+  <small>Ye link kisi user ne banaya hai. Andar ki cheez ki zimmedari us user ki hai. Galat ya chori ka content ho to report karo.</small>
+</footer>
+
+<div class="dlg" id="rep" hidden role="dialog" aria-modal="true" aria-labelledby="rept">
+  <div class="dlgb">
+    <h3 id="rept">🚩 Link report karo</h3>
+    <label class="f" for="rr">Kya galat hai?</label>
+    <select id="rr" class="inp"></select>
+    <label class="f" for="rn">Aur kuch (optional)</label>
+    <input id="rn" class="inp" maxlength="150">
+    <p class="err" id="e3"></p>
+    <button type="button" class="btn" id="rs">Report bhejo</button>
+    <button type="button" class="btn ghost" id="rc">Band karo</button>
+  </div>
+</div>
+<script type="application/json" id="cfg">__CFG__</script>
+<script src="/go.js?v=50" defer></script>
+</body>
+</html>

@@ -37,6 +37,8 @@ function createApp(store, cfg) {
   const ipHash = (req) => S.hash(ipOf(req));
   const ownerHashOf = (req) => { const o = String(req.get("x-owner-id") || ""); return OWNER_RE.test(o) ? S.hash("own|" + o) : ""; };
   const money = (views) => Math.round((views || 0) * cfg.PAYOUT_PER_VIEW_USD * 1e6) / 1e6;
+  const smoney = (v) => Math.round((v || 0) * cfg.SHORT_PER_1000_USD / 1000 * 1e6) / 1e6;     // v50: shortener visit
+  let SH = null;                                                                              // v50: short.js (neeche mount)
   // v15: "aakhri baar kab khola" — 21 din na khole to links hat jaate hain (ghante me ek baar likho)
   const seen = new Map();
   const touch = (acct, h) => {
@@ -114,11 +116,11 @@ function createApp(store, cfg) {
     touch(acct, h);
     const rows = acct ? await store.listByAcct(acct) : await store.listByOwner(h);
     const base = cfg.MAIN_APP_URL || `${req.protocol}://${req.get("host")}`;
-    let tv = 0;
-    const posts = rows.map((p) => { tv += p.views || 0; return {
-      viewId: p._id, title: p.title || "", createdAt: p.createdAt, views: p.views || 0, usd: money(p.views), pts: Math.round((p.views || 0) * cfg.PAYOUT_PER_VIEW_USD * cfg.PTS_PER_USD), link2: p.link || "",
-      hidden: !!p.hidden, hasImage: !!(p.hasImage || p.image), link: `${base}/?view=${p._id}` }; });
-    res.json({ ok: true, posts, totals: { views: tv, usd: money(tv) }, perViewUsd: cfg.PAYOUT_PER_VIEW_USD });
+    let tv = 0, tu = 0; const sbase = SH ? SH.baseOf(req) : `${req.protocol}://${req.get("host")}`;
+    const posts = rows.map((p) => { const sh = p.kind === "short", u = sh ? smoney(p.views) : money(p.views); tv += p.views || 0; tu += u; return {
+      viewId: p._id, kind: sh ? "short" : "post", title: p.title || "", createdAt: p.createdAt, views: p.views || 0, clicks: p.clicks || 0, usd: u, pts: Math.round(u * cfg.PTS_PER_USD), link2: p.link || "",
+      hidden: !!p.hidden, reports: p.reports || 0, via: p.via || "", list: !!p.list, hasImage: !!(p.hasImage || p.image), link: sh ? `${sbase}/${p._id}` : `${base}/?view=${p._id}` }; });
+    res.json({ ok: true, posts, totals: { views: tv, usd: Math.round(tu * 1e6) / 1e6 }, perViewUsd: cfg.PAYOUT_PER_VIEW_USD, short1000Usd: cfg.SHORT_PER_1000_USD });
   });
   app.delete("/api/me/posts/:id", rlMe, async (req, res) => {
     const acct = acctOf(req), h = ownerHashOf(req); if ((!acct && !h) || !ID_RE.test(req.params.id)) return res.status(400).json({ ok: false });
@@ -238,6 +240,7 @@ function createApp(store, cfg) {
     const u = S.verify(String((req.body || {}).unlock || ""));
     if (!u || u.t !== "u" || u.p !== req.params.id) return res.status(401).json({ ok: false, error: "bad_token" });
     const n = await store.addReport(req.params.id, ipHash(req), (req.body || {}).reason);
+    try { await store.setReports(req.params.id, n); } catch (e) {}
     if (n >= cfg.REPORT_HIDE_AT) await store.setHidden(req.params.id, true);
     res.json({ ok: true });
   });
@@ -253,7 +256,8 @@ function createApp(store, cfg) {
     res.json({ ok: true, ip: ipOf(req), xff: req.get("x-forwarded-for") || "", trustProxy: cfg.TRUST_PROXY });
   });
 
-  require("./accounts").mount(app, store, cfg, { S, jsonBody, ipOf, ownerHashOf, money, touch });
+  const ACC = require("./accounts").mount(app, store, cfg, { S, jsonBody, ipOf, ownerHashOf, money, touch });
+  SH = require("./short").mount(app, store, cfg, { S, jsonBody, ipOf, need: ACC.need, isAdmin: ACC.isAdmin, touch });
   // v15: har 6 ghante: 21 din se na khule accounts / links saaf (MongoDB chhota rahe)
   if (typeof store.purgeInactive === "function" && !cfg.NO_PURGE) {
     const run = () => store.purgeInactive(Date.now() - cfg.INACTIVE_DAYS * 86400000).then((r) => { if (r && r.posts) console.log("purge: " + r.posts + " purane link hataye"); }).catch((e) => console.error("purge", e));
@@ -279,7 +283,10 @@ function createApp(store, cfg) {
       .replace(/<title>[^<]*<\/title>/, `<title>${esc(title)}</title>`);
     res.set({ "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=300" }).send(html);
   });
+  app.get(["/terms", "/terms/"], (req, res) => res.sendFile(path.join(__dirname, "..", "public", "terms.html"), { maxAge: "1h" }));
+  app.use("/img", express.static(path.join(__dirname, "..", "public", "img"), { maxAge: "7d" }));     // v50: photos 7 din cache (1000 log ek saath)
   app.use(express.static(path.join(__dirname, "..", "public"), { maxAge: "5m", index: "index.html" }));
+  app.get("/:code", SH.pageRoute);                                                                   // v50: short link page
   app.use((req, res) => res.status(404).json({ ok: false, error: "not_found" }));
   return app;
 }
