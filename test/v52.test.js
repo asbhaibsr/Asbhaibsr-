@@ -38,7 +38,8 @@ test("apna khatarnaak-link check: phishing naam, .bat file, 3 report = domain bl
 test("koi bahar ki service / doosri site ka naam nahi", async () => {
   const cfg = load({});
   for (const k of ["MAIL_FROM", "RESEND_API_KEY", "BREVO_API_KEY", "TURNSTILE_SITEKEY", "SAFE_BROWSING_KEY", "PROXYCHECK_KEY"]) assert.equal(cfg[k], undefined, k);
-  const pub = path.join(__dirname, "..", "public"), bad = /gplinks|shareus|google|authy|microsoft|imgur|mega\.nz|excel|cloudflare|resend|brevo|proxycheck|turnstile|safe ?browsing|instagram|youtube|facebook/i;
+  const pub = path.join(__dirname, "..", "public"), bad = /gplinks|shareus|authy|microsoft|imgur|mega\.nz|excel|cloudflare|resend|brevo|proxycheck|turnstile|safe ?browsing|instagram|youtube|facebook/i;
+  /* v58: Asad ne khud "Google se login" maanga — isliye "Google" ab mana nahi */
   const files = []; (function walk(d) { for (const f of fs.readdirSync(d)) { const p = path.join(d, f); if (fs.statSync(p).isDirectory()) walk(p); else if (/\.(html|js|css)$/.test(f)) files.push(p); } })(pub);
   for (const f of files) { const t = fs.readFileSync(f, "utf8").replace(/name="monetag"/g, ""); const m = bad.exec(t); assert.ok(!m, path.basename(f) + ": " + (m && t.slice(Math.max(0, m.index - 40), m.index + 30))); }
 });

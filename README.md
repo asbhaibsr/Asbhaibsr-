@@ -207,6 +207,7 @@ Copyright by - @asbhaibsr
 - LICENSE (All rights reserved) + har code file par "Copyright by - @asbhaibsr". Startup jaanch (src/guard.js): notice / naam badla = site aur bot chalte hain par har user asli ASB Links par. Asad ke apne address par kabhi nahi. ASB_LICENSE_CODE se band.
 - Domain band (src/domain.js): 30 min baad PUBLIC_URL -> Koyeb (KOYEB_PUBLIC_DOMAIN), bot webhook bhi; MAIN_APP_URL -> MAIN_APP_FALLBACK. Wapas aaye to wapas.
 - EDGE_SECRET: Cloudflare Worker ka secret header (x-asb-edge) — tabhi Worker wala visitor IP maana jaata hai.
+- GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET (v58, optional): "Google se login". Google Cloud → OAuth client (Web application), Authorized redirect URI = PUBLIC_URL + /api/auth/google/cb. Khaali = Google button nahi dikhta.
 - /api/family + public/fam.js: neeche ASB parivaar ke link.
 
 ## v54 — asli IP + security

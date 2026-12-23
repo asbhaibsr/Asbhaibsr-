@@ -54,6 +54,22 @@ function mount(app, store, cfg, h) {
     };
     return B;
   }
+  /* v58: callback par pehla jawab usi message ko edit kare (Back button ke saath); edit na ho sake to naya message */
+  function editBot(B, q, d) {
+    const msg = q.message; let used = false;
+    const E = Object.create(B);
+    E.send = async (chat, text, kb, extra) => {
+      if (used || !msg || msg.photo || msg.document || msg.video || (extra && Object.keys(extra).length)) return B.send(chat, text, kb, extra);
+      used = true;
+      const isMenu = (kb || []).some((r) => r.some((b) => b.callback_data === "m:stats"));
+      const rows = (kb || []).slice(); if (!isMenu && d !== "m:home") rows.push([{ text: "⬅️ Back", callback_data: "m:home" }]);
+      const body = { chat_id: chat, message_id: msg.message_id, text, parse_mode: "HTML", disable_web_page_preview: true, reply_markup: { inline_keyboard: rows } };
+      const j = await B.api("editMessageText", body);
+      if (j.ok || /not modified/i.test(j.description || "")) { B.sent++; return { ok: true, result: j.result || msg }; }
+      return B.send(chat, text, rows.length ? rows : null);
+    };
+    return E;
+  }
   const primary = () => { for (const b of BOTS.values()) if (b.on && b.ok && b.notify) return b; for (const b of BOTS.values()) if (b.on && b.ok) return b; return BOTS.get("main") || null; };
 
   /* ================= account ================= */
@@ -248,6 +264,9 @@ function mount(app, store, cfg, h) {
         const q = up.callback_query, chat = q.message && q.message.chat.id, u = q.from; B.api("answerCallbackQuery", { callback_query_id: q.id });
         if (!chat || !u || u.is_bot) return;
         const d = String(q.data || "");
+        /* v58: button dabane par naya message nahi — wahi message badalta hai, aur har andar wali screen par ⬅️ Back */
+        const B0 = B; B = editBot(B0, q, d);
+        if (d === "m:home") { const a0 = await acctOf(u); if (a0.banned) return B.send(chat, "🚫 Account band hai."); return B.send(chat, WELCOME(a0), MENU(a0)); }
         if (/^c[fx]:/.test(d)) { const x = CONF.get(d.slice(3)); CONF.delete(d.slice(3)); if (!x || x.tg !== u.id || x.exp < Date.now()) return B.send(chat, "⏳ Purana button"); if (d[1] === "x") return B.send(chat, "✖ Chhod diya"); return B.send(chat, (await x.fn()) || "✅"); }
         const a = await acctOf(u); if (a.banned) return B.send(chat, "🚫 Account band hai.");
         if (d === "m:short") return B.send(chat, L(a, "🔗 Link bhejo (ek ya kai) — main short kar dunga.", "🔗 Send a link (or many) — I'll shorten it."));

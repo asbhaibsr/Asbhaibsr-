@@ -31,7 +31,9 @@ function load(over = {}) {
     MONGODB_URI: String(e.MONGODB_URI || "").trim(),
     MONGODB_DB: String(e.MONGODB_DB || "asb_upload").trim(),
     MAIN_APP_URL, PUBLIC_URL, PUBLIC_URL0: PUBLIC_URL, MAIN_APP_URL0: MAIN_APP_URL, MAIN_APP_FALLBACK, KOYEB_URL,
-    EDGE_SECRET: String(e.EDGE_SECRET || "").trim(),                // v55: Cloudflare Worker ka pehchaan-patra (Worker + Koyeb me same)
+    EDGE_SECRET: String(e.EDGE_SECRET || "").trim(),
+    GOOGLE_CLIENT_ID: String(e.GOOGLE_CLIENT_ID || "").trim(),          // v58: "Google se login" (Google Cloud → OAuth client, Web application)
+    GOOGLE_CLIENT_SECRET: String(e.GOOGLE_CLIENT_SECRET || "").trim(),                // v55: Cloudflare Worker ka pehchaan-patra (Worker + Koyeb me same)
     SELF_EXTRA: [MAIN_APP_FALLBACK, KOYEB_URL].filter(Boolean),
     ALLOWED_ORIGINS: allowed,
     SECRET, SECRET_IS_RANDOM: !String(e.APP_SECRET || "").trim(),

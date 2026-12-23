@@ -119,6 +119,82 @@ function mount(app, store, cfg, h) {
     } catch (e) { console.error("login", e); res.status(500).json({ ok: false, error: "server" }); }
   });
 
+  // ---------- v58: Google se login (same email = same account) ----------
+  // Flow: /api/auth/google/start -> Google -> /api/auth/google/cb (server khud Google se code badalta hai) -> /#/g/<ek-baar-ka-code> -> /api/auth/google/finish
+  const GOK = () => !!(cfg.GOOGLE_CLIENT_ID && cfg.GOOGLE_CLIENT_SECRET && /^https:\/\//.test(cfg.PUBLIC_URL || ""));
+  const GCB = () => cfg.PUBLIC_URL + "/api/auth/google/cb";
+  const GONE = new Map();          // ek-baar-ka code -> { a, tfa, exp, n }
+  const rlG = limiter({ windowMs: 10 * 60e3, max: 30, key: (r) => "g|" + ipOf(r) });
+  const ck = (req, k) => { const m = new RegExp("(?:^|;\\s*)" + k + "=([A-Za-z0-9_-]{10,80})").exec(String(req.headers.cookie || "")); return m ? m[1] : ""; };
+  const gBack = (res, msg) => res.redirect(302, "/#/login?g=" + encodeURIComponent(msg));
+  app.get("/api/auth/google/on", (req, res) => { res.set("Cache-Control", "no-store"); res.json({ ok: true, on: GOK() }); });
+  app.get("/api/auth/google/start", rlG, (req, res) => {
+    if (!GOK()) return gBack(res, "off");
+    const n = crypto.randomBytes(18).toString("base64url"), ref = /^[A-Za-z0-9_-]{6,32}$/.test(String(req.query.ref || "")) ? String(req.query.ref) : "";
+    const own = OWNER_RE.test(String(req.query.o || "")) ? String(req.query.o) : "";
+    const state = S.sign({ t: "gs", n, ref, own, exp: Date.now() + 10 * 60e3 });
+    res.set("Set-Cookie", "asbg=" + n + "; Path=/api/auth/google; Max-Age=600; HttpOnly; Secure; SameSite=Lax");
+    const q = new URLSearchParams({ client_id: cfg.GOOGLE_CLIENT_ID, redirect_uri: GCB(), response_type: "code", scope: "openid email profile", state, prompt: "select_account", access_type: "online" });
+    res.redirect(302, "https://accounts.google.com/o/oauth2/v2/auth?" + q.toString());
+  });
+  app.get("/api/auth/google/cb", rlG, async (req, res) => {
+    try {
+      if (!GOK()) return gBack(res, "off");
+      if (req.query.error) return gBack(res, "cancel");
+      const st = S.verify(String(req.query.state || "")); const n = ck(req, "asbg");
+      if (!st || st.t !== "gs" || !n || n !== st.n) return gBack(res, "state");
+      res.set("Set-Cookie", "asbg=; Path=/api/auth/google; Max-Age=0; HttpOnly; Secure; SameSite=Lax");
+      const code = String(req.query.code || ""); if (!code || code.length > 600) return gBack(res, "state");
+      const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), 12000);
+      let j = {};
+      try {
+        const r = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, signal: ctrl.signal,
+          body: new URLSearchParams({ code, client_id: cfg.GOOGLE_CLIENT_ID, client_secret: cfg.GOOGLE_CLIENT_SECRET, redirect_uri: GCB(), grant_type: "authorization_code" }).toString() });
+        j = await r.json().catch(() => ({}));
+      } finally { clearTimeout(tm); }
+      const idt = String(j.id_token || "").split(".");
+      if (idt.length !== 3) return gBack(res, "google");
+      // id_token seedha Google ke token server se (HTTPS) aaya hai — Google ke hisaab se iska sign dobara jaanchna zaroori nahi; baaki sab jaancho
+      let c = {}; try { c = JSON.parse(Buffer.from(idt[1], "base64url").toString("utf8")); } catch (e) { return gBack(res, "google"); }
+      const now = Date.now() / 1000;
+      if (c.aud !== cfg.GOOGLE_CLIENT_ID || !["accounts.google.com", "https://accounts.google.com"].includes(c.iss) || !(c.exp > now) || c.email_verified !== true && c.email_verified !== "true") return gBack(res, "google");
+      const email = String(c.email || "").trim().toLowerCase(); if (!EMAIL_RE.test(email) || /@t\.links$/.test(email)) return gBack(res, "google");
+      let a = await store.getAccountByEmail(email), fresh = false;
+      if (a) {
+        if (a.banned) return gBack(res, "banned");
+        if (AX.lockedAcct(a)) return gBack(res, "locked");
+        if (!a.gsub) await store.updateAccount(a._id, { gsub: String(c.sub || "").slice(0, 64) });
+        else if (c.sub && a.gsub !== String(c.sub)) return gBack(res, "google");
+      } else {
+        let refBy = st.ref; if (refBy && !(await store.getAccount(refBy))) refBy = "";
+        a = { _id: newId(9), email, name: clean(c.name || c.given_name, 40) || email.split("@")[0], pw: await AX.hashPw(crypto.randomBytes(18).toString("hex")), createdAt: Date.now(), refBy: refBy || null, pay: null, banned: false, ipHash: S.hash(ipOf(req)), logins: [], via: "google", gsub: String(c.sub || "").slice(0, 64) };
+        try { await store.createAccount(a); fresh = true; } catch (e) { const b = await store.getAccountByEmail(email); if (!b) throw e; a = b; }
+        await AX.refCheck(a, req, devOf(req)).catch(() => {});
+        if (h.notify) h.notify.send("🆕 <b>Naya user (Google)</b>\n" + h.notify.esc(a.name) + " · " + h.notify.esc(maskMail(a.email)) + (a.refBy ? "\n👥 refer se" : ""));
+      }
+      const one = crypto.randomBytes(24).toString("base64url");
+      if (GONE.size > 5000) for (const [k, v] of GONE) if (v.exp < Date.now()) GONE.delete(k);
+      GONE.set(one, { a: a._id, tfa: AX.twofaOn(a), exp: Date.now() + 5 * 60e3, n: 0, own: st.own, fresh });
+      res.redirect(302, "/#/g/" + one);
+    } catch (e) { console.error("google login", e); gBack(res, "server"); }
+  });
+  app.post("/api/auth/google/finish", rlAuth, jsonBody, async (req, res) => {
+    try {
+      const b = req.body || {}, k = String(b.c || ""), g = GONE.get(k);
+      if (!g || g.exp < Date.now()) { GONE.delete(k); return res.status(400).json({ ok: false, error: "expired" }); }
+      const a = await store.getAccount(g.a); if (!a || a.banned) { GONE.delete(k); return res.status(403).json({ ok: false, error: "banned" }); }
+      if (g.tfa) {
+        if (!b.code) return res.status(401).json({ ok: false, error: "need_2fa" });
+        if (!AX.totpCheck(a, b.code)) { if (++g.n >= 5) GONE.delete(k); await AX.loginFail(a); return res.status(401).json({ ok: false, error: "bad_code" }); }
+      }
+      GONE.delete(k);
+      if (g.own && !b.ownerId) b.ownerId = g.own;
+      const claimed = await claim(req, a);
+      await AX.afterLogin(req, a).catch(() => {});
+      res.json({ ok: true, token: tokenFor(a), me: pub(a), claimed, fresh: g.fresh });
+    } catch (e) { console.error("google finish", e); res.status(500).json({ ok: false, error: "server" }); }
+  });
+
   // ---------- me ----------
   app.get("/api/me", rlMe, async (req, res) => {
     const a = await need(req, res); if (!a) return;

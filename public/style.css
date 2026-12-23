@@ -425,3 +425,7 @@ body{font-size:1rem;line-height:1.55}
 /* v56: Kaise use karein */
 .gd section{margin:22px 0;padding:16px;border:1px solid var(--bd);border-radius:var(--r);background:var(--s1)}.gd h2{margin:0 0 8px;font-size:1.12rem}.gd li{margin:6px 0;line-height:1.5}.gd code{background:var(--s2);padding:1px 6px;border-radius:6px;font-size:.85em;word-break:break-all}
 .gdn{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}.gdn a{padding:6px 12px;border-radius:99px;border:1px solid var(--bd);text-decoration:none;color:var(--tx);font-size:.85rem;background:var(--s1)}
+
+/* v58: Google login */
+.gwrap{margin-top:14px}.gwrap .orl{display:flex;align-items:center;gap:10px;color:var(--mu,#9aa);font-size:12px;margin:4px 0 10px}.gwrap .orl:before,.gwrap .orl:after{content:"";flex:1;height:1px;background:rgba(127,127,127,.3)}
+.gbtn{justify-content:center;gap:8px;text-decoration:none}.gbtn .gic{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#fff;color:#4285f4;font:900 14px/1 Arial,sans-serif}

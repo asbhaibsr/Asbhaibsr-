@@ -36,7 +36,7 @@ async function boot(over = {}) {
   const call = async (m, p, { body, headers = {} } = {}) => { const r = await realFetch(base + p, { method: m, headers: { "content-type": "application/json", ...UA, ...headers }, body: body ? JSON.stringify(body) : undefined }); return { status: r.status, json: await r.json().catch(() => null), r }; };
   return { app, store, server, call, base, cfg };
 }
-const last = (m) => [...SENT].reverse().find((x) => x.m === (m || "sendMessage"));
+const last = (m) => [...SENT].reverse().find((x) => x.m === (m || "sendMessage") || (!m && x.m === "editMessageText"));
 const msg = (id, text, extra) => ({ update_id: Math.floor(Math.random() * 1e9), message: { message_id: 1, from: { id, is_bot: false, first_name: "Ali", username: "ali" }, chat: { id, type: "private" }, date: 1, text, ...(extra || {}) } });
 
 test("links bot: start, short, bulk, forward, stats, setpay, withdraw rules, api, connect, login", async () => {
@@ -74,7 +74,9 @@ test("links bot: start, short, bulk, forward, stats, setpay, withdraw rules, api
     // naya user refer link se
     await LB.onUpdate(msg(10, "/start ref_" + a._id)); const b = await store.getAccountByTg(10); assert.equal(b.refBy, a._id);
     // callback button
-    await LB.onUpdate({ update_id: 5, callback_query: { id: "q", from: { id: 9 }, message: { chat: { id: 9 } }, data: "m:set" } }); assert.match(last().body.text, /Settings/);
+    await LB.onUpdate({ update_id: 5, callback_query: { id: "q", from: { id: 9 }, message: { chat: { id: 9 } }, data: "m:set", message: { chat: { id: 9 }, message_id: 77 } } }); assert.match(last().body.text, /Settings/);
+    { const e = last("editMessageText"); assert.ok(e && e.body.message_id === 77, "v58: wahi message edit hua"); assert.ok(JSON.stringify(e.body.reply_markup).includes("m:home"), "v58: Back button"); }
+    await LB.onUpdate({ update_id: 51, callback_query: { id: "q", from: { id: 9 }, message: { chat: { id: 9 }, message_id: 77 }, data: "m:home" } }); assert.match(last("editMessageText").body.text, /Short &amp; Earn/);
     // login -> website token
     await LB.onUpdate(msg(9, "/login")); const lu = last().body.reply_markup.inline_keyboard[0][0].url; const tt = lu.split("#/tg/")[1];
     const lg = await call("POST", "/api/auth/tglink", { body: { t: tt } }); assert.equal(lg.json.ok, true); assert.equal(lg.json.me.id, a._id);

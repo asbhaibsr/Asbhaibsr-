@@ -33,7 +33,7 @@ async function boot(over = {}) {
   await sleep(30);
   return { app, store, server, call, base, cfg };
 }
-const last = (m) => [...SENT].reverse().find((x) => x.m === (m || "sendMessage"));
+const last = (m) => [...SENT].reverse().find((x) => x.m === (m || "sendMessage") || (!m && x.m === "editMessageText"));
 const msg = (id, text, extra) => ({ update_id: Math.floor(Math.random() * 1e9), message: { message_id: 1, from: { id, is_bot: false, first_name: "Ali", username: "ali" }, chat: { id, type: "private" }, date: 1, text, ...(extra || {}) } });
 // admin login: ADMIN_KEY + Telegram code (ADMIN_TG_ID ho to OTP zaroori)
 async function adminH(call) {
