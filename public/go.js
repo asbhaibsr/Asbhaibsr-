@@ -5,6 +5,22 @@
   var CFG = {}; try { CFG = JSON.parse($("cfg").textContent || "{}"); } catch (e) {}
   var code = (location.pathname.replace(/^\/+/, "").split("/")[0] || "").replace(/[^A-Za-z0-9_-]/g, "");
   var TOKEN = "", WAIT = +CFG.wait || 10, busy = false;
+  /* v50.1: is phone / browser ki pehchan (naqli click rokne ke liye) + browser ki chhoti jaanch */
+  function vdev() {
+    var v = "", re = /^[a-f0-9]{24}$/;
+    try { v = localStorage.getItem("asb_vd") || ""; } catch (e) {}
+    if (!re.test(v)) { var m = (document.cookie || "").match(/(?:^|;\s*)asb_vd=([a-f0-9]{24})/); v = m ? m[1] : ""; }
+    if (!re.test(v)) { var a = new Uint8Array(12); crypto.getRandomValues(a); v = ""; for (var i = 0; i < a.length; i++) v += ("0" + a[i].toString(16)).slice(-2); }
+    try { localStorage.setItem("asb_vd", v); } catch (e) {}
+    try { document.cookie = "asb_vd=" + v + "; Max-Age=315360000; Path=/; SameSite=Lax" + (location.protocol === "https:" ? "; Secure" : ""); } catch (e) {}
+    return v;
+  }
+  function env() {
+    var tz = ""; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
+    var ua = navigator.userAgent || "";
+    return { vd: vdev(), wd: navigator.webdriver === true, sw: screen.width || 0, sh: screen.height || 0, tz: tz,
+      hd: /HeadlessChrome|PhantomJS|Electron/i.test(ua) || (!!window.chrome && navigator.languages === undefined) };
+  }
 
   /* Koyeb free kabhi so jata hai — pehli baar 3 koshish */
   function call(method, path, body, tries) {
@@ -37,7 +53,7 @@
     if (busy) return; var a = $("ans").value.replace(/\s+/g, "").toUpperCase();
     if (a.length < 5) { $("e1").textContent = "Poora code likho (5 akshar)"; return; }
     busy = true; $("go1").disabled = true; $("e1").textContent = "";
-    call("POST", "/api/go/" + encodeURIComponent(code) + "/solve", { token: TOKEN, answer: a }).then(function (r) {
+    call("POST", "/api/go/" + encodeURIComponent(code) + "/solve", { token: TOKEN, answer: a, env: env() }).then(function (r) {
       busy = false; $("go1").disabled = false;
       if (r && r.ok) { TOKEN = r.token; step2(r.wait || WAIT); return; }
       if (r && r.captcha) setCap(r.captcha, r.token);

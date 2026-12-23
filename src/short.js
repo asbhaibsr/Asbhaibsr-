@@ -10,6 +10,7 @@ const zlib = require("zlib");
 const fs = require("fs");
 const path = require("path");
 const { newId, limiter } = require("./security");
+const archive = require("./archive");
 
 const CODE_RE = /^[A-Za-z0-9_-]{6,32}$/;
 const RESERVED = new Set(["api", "health", "img", "admin", "terms", "go", "app", "style", "favicon", "index", "login", "signup", "dash", "links", "create"]);
@@ -53,6 +54,7 @@ function okUrl(u, selfHosts, blocked) {
 
 function mount(app, store, cfg, h) {
   const { S, jsonBody, ipOf, need, isAdmin } = h;
+  const AR = archive.create(store, cfg); app.locals.archive = AR;
   const touch = h.touch || (() => {});
   const ipHash = (req) => S.hash(ipOf(req));
   const dayKey = (ms) => new Date(ms + cfg.TZ_OFFSET_MIN * 60000).toISOString().slice(0, 10);
@@ -72,8 +74,9 @@ function mount(app, store, cfg, h) {
     if (!CODE_RE.test(code)) return null;
     const c = LC.get(code), now = Date.now();
     if (c && now - c.at < (c.v ? 60e3 : 20e3)) return c.v;
-    const p = await store.getPost(code);
-    const v = p && p.kind === "short" ? { _id: p._id, acct: p.acct, link: p.link, title: p.title || "", hidden: !!p.hidden, creatorIpHash: p.creatorIpHash || "" } : null;
+    let p = await store.getPost(code);
+    if (!p && await AR.restore(code)) p = await store.getPost(code);  // v50.1: Telegram archive me ho to wapas laao
+    const v = p && p.kind === "short" ? { _id: p._id, acct: p.acct, link: p.link, title: p.title || "", hidden: !!p.hidden, creatorIpHash: p.creatorIpHash || "", db: p._db || 0 } : null;
     if (LC.size > 20000) LC.clear();
     LC.set(code, { at: now, v }); return v;
   }
@@ -81,14 +84,14 @@ function mount(app, store, cfg, h) {
 
   /* ---------- ginti memory me, har 10 sec MongoDB me ek saath ---------- */
   let HITS = new Map(), DAILY = new Map();
-  const hit = (code) => { let x = HITS.get(code); if (!x) { x = { clicks: 0, views: 0, last: 0 }; HITS.set(code, x); } return x; };
+  const hit = (L) => { let x = HITS.get(L._id); if (!x) { x = { clicks: 0, views: 0, sus: 0, last: 0, acct: L.acct, db: L.db || 0 }; HITS.set(L._id, x); } return x; };
   async function flush() {
     if (!HITS.size && !DAILY.size) return;
     const hs = HITS, ds = DAILY; HITS = new Map(); DAILY = new Map();
     try { await store.flushShort(hs, ds); }
     catch (e) {                      // DB thodi der na mile to ginti kho na jaye — wapas jod do
       console.error("short flush", e && e.message);
-      for (const [k, x] of hs) { const y = hit(k); y.clicks += x.clicks; y.views += x.views; y.last = Math.max(y.last, x.last); }
+      for (const [k, x] of hs) { const y = hit({ _id: k, acct: x.acct, db: x.db }); y.clicks += x.clicks; y.views += x.views; y.sus += x.sus; y.last = Math.max(y.last, x.last); }
       for (const [k, n] of ds) DAILY.set(k, (DAILY.get(k) || 0) + n);
     }
   }
@@ -104,19 +107,46 @@ function mount(app, store, cfg, h) {
     for (const [k, v] of IPDAY) if (v.reset <= now) IPDAY.delete(k);
     for (const [k, v] of HOPDAY) if (v.reset <= now) HOPDAY.delete(k);
     for (const [k, t] of USED) if (t <= now) USED.delete(k); }, 10 * 60e3); if (gc.unref) gc.unref();
-  function canCount(link, ip, req, tk) {
-    const now = Date.now();
-    if (link.hidden || !link.acct) return false;
-    if (BOT_UA.test(String(req.get("user-agent") || "")) || !req.get("user-agent")) return false;
-    if (tk.i !== ip) return false;                                   // captcha ek network se, link doosre se = nahi ginta
-    if (link.creatorIpHash && link.creatorIpHash === ip) return false; // link banane wale ka apna network
-    const sk = ip + "|" + link._id; const t = SEEN.get(sk); if (t && now - t < DAY) return false;
+  const DEVDAY = new Map(), DSEEN = new Map(), PXC = new Map();
+  const gc2 = setInterval(() => { const now = Date.now(); for (const [k, v] of DEVDAY) if (v.reset <= now) DEVDAY.delete(k); for (const [k, t] of DSEEN) if (now - t > DAY) DSEEN.delete(k); for (const [k, v] of PXC) if (now - v.at > DAY) PXC.delete(k); }, 10 * 60e3); if (gc2.unref) gc2.unref();
+  const IN_TZ = /^Asia\/(Kolkata|Calcutta)$/;
+  // optional: proxycheck.io (free key, 1000 / din) — VPN / proxy / hosting server ka IP? jawab 1 din yaad
+  let pxDay = { d: "", n: 0 };
+  async function isProxy(req) {
+    if (!cfg.PROXYCHECK_KEY) return false;
+    const ip = ipOf(req); if (!/^[0-9a-f.:]+$/i.test(ip)) return false;
+    const c = PXC.get(ip); if (c) return c.v;
+    const d = dayKey(Date.now()); if (pxDay.d !== d) pxDay = { d, n: 0 }; if (pxDay.n >= 950) return false; pxDay.n++;
+    const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), 2500);
+    try {
+      const r = await fetch(`https://proxycheck.io/v2/${encodeURIComponent(ip)}?key=${encodeURIComponent(cfg.PROXYCHECK_KEY)}&vpn=1`, { signal: ctrl.signal }); const j = await r.json();
+      const v = !!(j && j[ip] && (j[ip].proxy === "yes" || /hosting|business/i.test(String(j[ip].type || ""))));
+      if (PXC.size > 50000) PXC.clear(); PXC.set(ip, { v, at: Date.now() }); return v;
+    } catch (e) { return false; } finally { clearTimeout(tm); }
+  }
+  /* kaun sa visit paisa wala? — naqli ho to "sus" (roka gaya) me ginta hai. Wajah: r */
+  async function judge(link, ip, req, tk) {
+    const now = Date.now(), ua = String(req.get("user-agent") || "");
+    if (link.hidden || !link.acct) return { ok: false };
+    if (!ua || BOT_UA.test(ua)) return { ok: false, r: "bot" };
+    if (!req.get("accept-language")) return { ok: false, r: "bot" };           // asli browser hamesha bhejta hai
+    if (tk.b) return { ok: false, r: "bot" };                                   // browser khud bata raha hai: automation / headless
+    if (tk.f) return { ok: false, r: "fast" };                                  // captcha insaan se tez bhara
+    if (tk.i !== ip) return { ok: false, r: "ip" };                             // captcha ek network se, link doosre se
+    if (link.creatorIpHash && link.creatorIpHash === ip) return { ok: false, r: "own" };
+    const cc = String(req.get("cf-ipcountry") || "").toUpperCase();
+    if (cc && tk.z && ((cc === "IN") !== IN_TZ.test(tk.z))) return { ok: false, r: "vpn" };   // IP India ka, phone ka time zone kahin aur (ya ulta) = VPN
+    const sk = ip + "|" + link._id; const t = SEEN.get(sk); if (t && now - t < DAY) return { ok: false };
+    if (tk.d) { const dk = tk.d + "|" + link._id, t2 = DSEEN.get(dk); if (t2 && now - t2 < DAY) return { ok: false }; }
     let d = IPDAY.get(ip); if (!d || d.reset <= now) { d = { n: 0, reset: now + DAY }; IPDAY.set(ip, d); }
-    if (d.n >= cfg.SHORT_IP_DAILY_CAP) return false;
+    if (d.n >= cfg.SHORT_IP_DAILY_CAP) return { ok: false, r: "cap" };
+    let dd = null; if (tk.d) { dd = DEVDAY.get(tk.d); if (!dd || dd.reset <= now) { dd = { n: 0, reset: now + DAY }; DEVDAY.set(tk.d, dd); } if (dd.n >= cfg.SHORT_DEV_DAILY_CAP) return { ok: false, r: "cap" }; }
     const hk = hopOf(req); let hd = HOPDAY.get(hk); if (!hd || hd.reset <= now) { hd = { n: 0, reset: now + DAY }; HOPDAY.set(hk, hd); }
-    if (hd.n >= cfg.SHORT_HOP_DAILY_CAP) return false;
-    if (SEEN.size > 400000) SEEN.clear(); if (IPDAY.size > 200000) IPDAY.clear(); if (HOPDAY.size > 200000) HOPDAY.clear();
-    SEEN.set(sk, now); d.n++; hd.n++; return true;
+    if (hd.n >= cfg.SHORT_HOP_DAILY_CAP) return { ok: false, r: "cap" };
+    if (await isProxy(req)) return { ok: false, r: "vpn" };
+    if (SEEN.size > 400000) SEEN.clear(); if (IPDAY.size > 200000) IPDAY.clear(); if (HOPDAY.size > 200000) HOPDAY.clear(); if (DSEEN.size > 400000) DSEEN.clear(); if (DEVDAY.size > 200000) DEVDAY.clear();
+    SEEN.set(sk, now); d.n++; hd.n++; if (tk.d) { DSEEN.set(tk.d + "|" + link._id, now); dd.n++; }
+    return { ok: true };
   }
 
   /* ---------- ads: Main App (/ads) ki website zone — har 5 min naya ---------- */
@@ -149,7 +179,7 @@ function mount(app, store, cfg, h) {
   }
   rebuild();
   const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' https:; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: blob: https:; " +
-    "connect-src 'self' https:; frame-src https:; child-src https:; object-src 'none'; base-uri 'self'; form-action 'self' https://www.google.com";
+    "connect-src 'self' https:; frame-src https:; child-src https:; object-src 'none'; base-uri 'self'; form-action 'self'";
   function sendPage(req, res) {
     loadAds();
     res.set({ "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=120", "Content-Security-Policy": CSP, "ETag": PAGE.etag,
@@ -160,23 +190,34 @@ function mount(app, store, cfg, h) {
   }
 
   /* ---------- link banana (website + API dono) ---------- */
+  const MKDAY = new Map();         // aaj kitne link bane (DB se ek baar, phir memory me) — har link par count query nahi
+  async function dayCount(acct) {
+    const now = Date.now(); let c = MKDAY.get(acct);
+    if (!c || c.reset <= now) { c = { n: await store.countShortSince(acct, now - DAY), reset: now + 3600e3 }; if (MKDAY.size > 20000) MKDAY.clear(); MKDAY.set(acct, c); }
+    return c;
+  }
+  const lhOf = (u) => crypto.createHash("sha1").update(u).digest("base64url").slice(0, 12);
   async function createLink(acct, b, req) {
     const url = okUrl(String(b.url || ""), selfHosts, cfg.SHORT_BLOCK_DOMAINS);
     if (!url) return { error: "bad_url" };
+    const lh = lhOf(url);
     const alias = String(b.alias || "").trim();
     if (alias && (!CODE_RE.test(alias) || RESERVED.has(alias.toLowerCase()))) return { error: "bad_alias" };
     const now = Date.now();
-    if (!alias) { const old = await store.findShortByUrl(acct, url); if (old && !old.hidden) return { code: old._id, old: true }; }
-    if (await store.countShortSince(acct, now - DAY) >= cfg.SHORT_API_DAILY) return { error: "daily_limit" };
+    if (!alias) { const old = await store.findShortByUrl(acct, url, lh); if (old && !old.hidden) return { code: old._id, old: true }; }
+    const dc = await dayCount(acct); if (dc.n >= cfg.SHORT_API_DAILY) return { error: "daily_limit" };
+    if (AR.full()) return { error: "storage_full" };
     if (alias && await store.getPost(alias)) return { error: "alias_taken" };
     const title = String(b.title || "").replace(/[\u0000-\u001f<>]/g, " ").trim().slice(0, cfg.MAX_TITLE);
     for (let i = 0; i < 4; i++) {
       const code = alias || newId(6);
       if (!alias && await store.getPost(code)) continue;
       try {
-        await store.createPost({ _id: code, kind: "short", acct, ownerHash: null, title, text: "", link: url, photo: null, image: null, hasImage: false, hasText: false,
-          createdAt: now, ownerSeen: now, views: 0, clicks: 0, hidden: false, creatorIpHash: b.api ? "" : ipHash(req), reports: 0, list: !!(b.list && title), via: b.api ? "api" : "web" });
-        dropLink(code); return { code };
+        // v50.1: chhota document (1 lakh link ≈ 30 MB) — khaali / false wale field likhte hi nahi
+        const doc = { _id: code, kind: "short", acct, link: url, lh, createdAt: now, views: 0, clicks: 0 };
+        if (title) doc.title = title; if (!b.api) doc.creatorIpHash = ipHash(req); if (b.list && title) doc.list = true; if (b.api) doc.via = "api";
+        await store.createPost(doc);
+        dc.n++; dropLink(code); return { code };
       } catch (e) { if (e && e.code === 11000) { if (alias) return { error: "alias_taken" }; continue; } throw e; }
     }
     return { error: "server" };
@@ -226,7 +267,7 @@ function mount(app, store, cfg, h) {
       if (a.banned) return fail(403, "Account banned");
       touch(a._id, "");
       const r = await createLink(a._id, { url: req.query.url, alias: req.query.alias, title: req.query.title, list: String(req.query.list || "") === "1", api: true }, req);
-      if (r.error) return fail(400, { bad_url: "Invalid URL", bad_alias: "Invalid alias", alias_taken: "Alias already taken", daily_limit: "Daily limit reached" }[r.error] || "Error");
+      if (r.error) return fail(r.error === "storage_full" ? 503 : 400, { bad_url: "Invalid URL", bad_alias: "Invalid alias", alias_taken: "Alias already taken", daily_limit: "Daily limit reached", storage_full: "Server busy, try later" }[r.error] || "Error");
       const short = baseOf(req) + "/" + r.code;
       if (text) return res.type("text/plain").send(short);
       res.json({ status: "success", shortenedUrl: short });
@@ -238,14 +279,14 @@ function mount(app, store, cfg, h) {
   const rlSolve = limiter({ windowMs: 60e3, max: 20, key: (r) => "sv|" + ipOf(r) });
   function capPack(code, ip) {
     const ans = newCaptcha(), n = newId(6), now = Date.now();
-    return { captcha: captchaSvg(ans), token: S.sign({ t: "c", k: code, n, a: S.hash("cap|" + ans + "|" + n), i: ip, exp: now + 10 * 60e3 }) };
+    return { captcha: captchaSvg(ans), token: S.sign({ t: "c", k: code, n, a: S.hash("cap|" + ans + "|" + n), i: ip, s0: now, exp: now + 10 * 60e3 }) };
   }
   app.get("/api/go/:code/start", rlGo, async (req, res) => {
     try {
       const code = String(req.params.code), L = await getLink(code);
       if (!L) return res.status(404).json({ ok: false, error: "not_found" });
       if (L.hidden) return res.status(410).json({ ok: false, error: "blocked" });
-      if (!req.query.again) hit(code).clicks++;
+      if (!req.query.again) hit(L).clicks++;
       res.json({ ok: true, title: L.title, wait: WAIT, ...capPack(code, ipHash(req)) });
     } catch (e) { console.error("go start", e); res.status(500).json({ ok: false, error: "server" }); }
   });
@@ -255,8 +296,15 @@ function mount(app, store, cfg, h) {
     const ans = String(b.answer || "").toUpperCase().replace(/\s+/g, "").slice(0, 10);
     const a1 = Buffer.from(S.hash("cap|" + ans + "|" + tk.n)), a2 = Buffer.from(String(tk.a));
     if (a1.length !== a2.length || !crypto.timingSafeEqual(a1, a2)) return res.json({ ok: false, error: "wrong_code", ...capPack(code, ipHash(req)) });
-    const now = Date.now();
-    res.json({ ok: true, wait: WAIT, token: S.sign({ t: "w", k: code, i: tk.i, n: newId(6), s: now, exp: now + 30 * 60e3 }) });
+    const now = Date.now(), e = b.env && typeof b.env === "object" ? b.env : {};
+    // v50.1: browser ki jaanch — automation (webdriver), screen 0, phone / browser ki pehchan (device id), time zone
+    const bot = e.wd === true || !(Number(e.sw) > 0 && Number(e.sh) > 0) || e.hd === true;
+    const fast = !tk.s0 || now - tk.s0 < cfg.SHORT_MIN_SOLVE_MS;
+    const dev = /^[a-f0-9]{24}$/.test(String(e.vd || "")) ? S.hash("vd|" + e.vd) : "";
+    const z = String(e.tz || "").slice(0, 40).replace(/[^A-Za-z_/+-]/g, "");
+    const w = { t: "w", k: code, i: tk.i, n: newId(6), s: now, exp: now + 30 * 60e3 };
+    if (bot) w.b = 1; if (fast) w.f = 1; if (dev) w.d = dev; if (z) w.z = z;
+    res.json({ ok: true, wait: WAIT, token: S.sign(w) });
   });
   app.post("/api/go/:code/get", rlSolve, jsonBody, async (req, res) => {
     try {
@@ -270,10 +318,11 @@ function mount(app, store, cfg, h) {
       let counted = false;
       if (!USED.has(tk.n)) {
         if (USED.size > 300000) USED.clear(); USED.set(tk.n, tk.exp);
-        if (canCount(L, ipHash(req), req, tk)) {
-          const x = hit(code); x.views++; x.last = now; counted = true;
+        const j = await judge(L, ipHash(req), req, tk), x = hit(L);
+        if (j.ok) {
+          x.views++; x.last = now; counted = true;
           const dk = L.acct + ":" + dayKey(now); DAILY.set(dk, (DAILY.get(dk) || 0) + 1);
-        }
+        } else if (j.r) { x.sus++; x.last = now; }
       }
       res.json({ ok: true, url: L.link, counted });
     } catch (e) { console.error("go get", e); res.status(500).json({ ok: false, error: "server" }); }
@@ -306,6 +355,20 @@ function mount(app, store, cfg, h) {
       if (first) FEED = { at: Date.now(), v };
       res.set("Cache-Control", "public, max-age=30"); res.json(v);
     } catch (e) { console.error("links feed", e); res.status(500).json({ ok: false, error: "server" }); }
+  });
+
+  /* ---------- admin: DB size + archive ---------- */
+  app.get("/api/admin/storage", async (req, res) => {
+    if (!isAdmin(req)) return res.status(403).json({ ok: false });
+    await AR.sizes(); const list = await AR.archList();
+    res.json({ ok: true, ...AR.status(), archives: list.slice(0, 100).map((a) => ({ id: a._id, at: a.at, n: a.n, db: a.db, name: a.name, kb: Math.round((a.bytes || 0) / 1024), msg: a.msg_id })) });
+  });
+  app.post("/api/admin/storage/run", async (req, res) => { if (!isAdmin(req)) return res.status(403).json({ ok: false }); res.json({ ok: true, ...(await AR.runOnce()) }); });
+  app.get("/api/admin/archive/find", async (req, res) => {
+    if (!isAdmin(req)) return res.status(403).json({ ok: false });
+    const code = String(req.query.code || ""); if (!CODE_RE.test(code)) return res.status(400).json({ ok: false });
+    const live = await store.getPost(code); if (live) return res.json({ ok: true, where: "db", doc: { id: live._id, link: live.link, acct: live.acct, views: live.views } });
+    const f = await AR.find(code); res.json({ ok: true, where: f ? "telegram:" + f.arch : "none", doc: f ? { id: f.doc._id, link: f.doc.link, acct: f.doc.acct, views: f.doc.views } : null });
   });
 
   /* ---------- admin: report hue links ---------- */

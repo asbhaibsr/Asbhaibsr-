@@ -65,4 +65,21 @@
     });
   }
   $("gr").addEventListener("click", loadReported);
+  /* v50.1: DB kitna bhara + Telegram me gaye purane links */
+  function loadStorage(run) {
+    $("e").textContent = ""; try { sessionStorage.setItem("asb_adm", $("k").value.trim()); } catch (e) {}
+    (run ? call("POST", "/api/admin/storage/run") : Promise.resolve()).then(function () { return call("GET", "/api/admin/storage"); }).then(function (r) {
+      var L = $("list"); L.textContent = "";
+      if (!r || !r.ok) { $("e").textContent = "Key galat hai ya server me dikkat"; return; }
+      var c = el("div", "card"); c.style.marginTop = "12px";
+      c.appendChild(el("h3", null, "🗄 Database"));
+      (r.sizes || []).forEach(function (x) { c.appendChild(el("p", null, "DB " + (x.i + 1) + ": " + (x.mb < 0 ? "pata nahi" : Math.round(x.mb) + " MB") + " / 512 MB")); });
+      c.appendChild(el("p", "mu sm", r.atMb + " MB se upar purane links Telegram me jaate hain · " + r.hardMb + " MB par naye link band · Telegram: " + (r.telegram ? "✅ juda" : "❌ TG_BOT_TOKEN / TG_LOG_CHANNEL daalo")));
+      if (r.err) c.appendChild(el("p", "err", r.err));
+      var b = el("button", "btn sm", "📦 Abhi check karo / bhejo"); b.addEventListener("click", function () { b.disabled = true; loadStorage(true); }); c.appendChild(b);
+      L.appendChild(c);
+      (r.archives || []).forEach(function (a) { var d = el("div", "card"); d.style.marginTop = "8px"; d.appendChild(el("p", null, "📦 " + new Date(a.at).toLocaleString("en-IN") + " · " + a.n + " links · " + a.kb + " KB · code " + a.id)); L.appendChild(d); });
+    });
+  }
+  $("gs").addEventListener("click", function () { loadStorage(false); });
 })();

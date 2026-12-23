@@ -27,6 +27,19 @@
 | `SHORT_ADS` | on | `off` = link page par ads nahi |
 | `AD_CFG_URL` | `MAIN_APP_URL/api/webad` | ads ki setting kahan se aaye |
 
+
+### v50.1 · naqli click rok + 1 lakh+ links + Telegram archive
+
+- **Naqli click:** visit ka paisa tabhi jab: asli browser (bot / curl / headless / automation nahi, `accept-language` hai), captcha insaan ki speed se (`SHORT_MIN_SOLVE_MS` 1.8 sec se pehle = bot),
+  wahi network captcha + link par, ek IP + ek phone (device id) se ek link par 24h me 1, din me `SHORT_IP_DAILY_CAP` / `SHORT_DEV_DAILY_CAP`, link banane wale ka apna network nahi,
+  Cloudflare ke peeche ho to IP ka desh vs phone ka time zone (VPN). Optional `PROXYCHECK_KEY` (proxycheck.io free 1000 jaanch / din) se VPN / server IP. Roke gaye visits "🚫 naqli roke" me dikhte hain.
+- **Halka data:** short link document chhota (≈300 byte), lamba URL index me nahi (12 akshar ka hash). Kamai account par seedhi ginti (`sv`) — dashboard poore DB ko nahi padhta.
+  Free Atlas me sirf 100 kaam / sec — isliye clicks memory me jama ho kar har 10 sec ek saath likhe jaate hain.
+- **Doosra free MongoDB:** `MONGODB_URI_2` = naye Atlas project ka free cluster. Naye short links wahan; paise ka data (accounts, withdraw, daily) pehle wale me.
+- **Telegram archive:** `TG_BOT_TOKEN` + `TG_LOG_CHANNEL` (bot wala token aur log channel id). DB `ARCHIVE_AT_MB` (400) se upar: jo link `ARCHIVE_IDLE_DAYS` (7) din se kisi ne nahi khole,
+  unki `.jsonl.gz` file channel me, phir DB se hatte hain. Koi purana link khole to file se apne aap wapas. Admin: `/admin.html` → "🗄 Database / Telegram archive".
+  Sab DB `ARCHIVE_HARD_MB` (480) se upar = naye link band (purane chalte rahenge).
+
 ---
 
 ## Purana: ASB Upload (post + 2 min view)

@@ -65,7 +65,7 @@
     phone_lock: "Is phone se pehle doosre account ka withdraw ho chuka hai", bad_utr: "UTR sahi daalo (12 ank)", utr_used: "Ye UTR pehle hi use ho chuka hai",
     unlock_pending: "Aapki request pehle se check ho rahi hai", not_locked: "Withdraw pehle se khula hai",
     bad_photo_link: "Photo link https:// wala hona chahiye", bad_url: "Link sahi nahi — poora https:// wala link daalo (apni hi site ka short link nahi)", bad_alias: "Naam 6–32 akshar: sirf A-Z, 0-9, - aur _",
-    alias_taken: "Ye naam pehle se kisi ka hai — doosra naam rakho", daily_limit: "Aaj ke link ki limit poori — kal phir banao", photo_link_only: "Photo seedha upload nahi hoti — photo ka link daalo", text_too_long: "Text bahut lamba hai", bad_amount: "Amount sahi daalo" };
+    alias_taken: "Ye naam pehle se kisi ka hai — doosra naam rakho", daily_limit: "Aaj ke link ki limit poori — kal phir banao", storage_full: "Server abhi bhara hai — thodi der baad try karo", photo_link_only: "Photo seedha upload nahi hoti — photo ka link daalo", text_too_long: "Text bahut lamba hai", bad_amount: "Amount sahi daalo" };
   function em(r) { return ERR[r && r.error] || (r && r.error) || "Kuch gadbad hui"; }
   try { var rf = new URLSearchParams(location.search).get("ref"); if (rf && /^[A-Za-z0-9_-]{6,32}$/.test(rf)) localStorage.setItem(REF_KEY, rf); } catch (e) {}
 
@@ -264,7 +264,7 @@
       if (!r.posts.length) { list.appendChild(h("div", { class: "empty" }, h("p", null, "Abhi koi link nahi."), h("a", { class: "btn", href: "#/create" }, "🔗 Pehla link banao"))); return; }
       list.appendChild(h("p", { class: "mu sm" }, "Kul " + num(r.totals.views) + " visits · " + usd(r.totals.usd) + " · ginti har ~10 sec me update hoti hai"));
       r.posts.forEach(function (p) {
-        var sh = p.kind === "short", sub = new Date(p.createdAt).toLocaleDateString("en-IN") + (sh ? " · 👆 " + num(p.clicks) + " clicks · ✅ " + num(p.views) + " paid visits" : " · 🎞 purani post · 👁 " + num(p.views)) + " · " + usd(p.usd) + (p.via === "api" ? " · API" : "") + (p.hidden ? " · 🚫 report hone se band" : "");
+        var sh = p.kind === "short", sub = new Date(p.createdAt).toLocaleDateString("en-IN") + (sh ? " · 👆 " + num(p.clicks) + " clicks · ✅ " + num(p.views) + " paid visits" + (p.sus ? " · 🚫 " + num(p.sus) + " naqli roke" : "") : " · 🎞 purani post · 👁 " + num(p.views)) + " · " + usd(p.usd) + (p.via === "api" ? " · API" : "") + (p.hidden ? " · 🚫 report hone se band" : "");
         var row = h("div", { class: "post" }, h("div", { class: "t" }, h("b", null, (p.hidden ? "🚫 " : "") + (p.title || (sh ? p.link.replace(/^https?:\/\//, "") : "(bina title)"))), h("small", { class: "mu" }, sub), sh && p.link2 ? h("small", { class: "mu dest" }, "➜ " + p.link2.slice(0, 80)) : null,
           h("div", { class: "acts" }, h("button", { class: "btn sm", on: { click: function () { copy(p.link, "🔗 Link copy ho gaya"); } } }, "🔗 Copy"),
             h("button", { class: "btn sm ghost", on: { click: function () { share((p.title || "Ye dekho") + " 👇", p.link); } } }, "📤 Share"),

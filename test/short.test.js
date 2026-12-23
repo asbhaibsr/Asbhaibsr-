@@ -5,10 +5,11 @@ const { load } = require("../src/config");
 const { MemoryStore } = require("../src/store");
 const { createApp } = require("../src/app");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const UA = { "user-agent": "Mozilla/5.0 (Linux; Android 13) Chrome/120 Mobile" };
+const UA = { "user-agent": "Mozilla/5.0 (Linux; Android 13) Chrome/120 Mobile", "accept-language": "hi-IN,en" };
+const ENV = (vd) => ({ vd: vd || "ab".repeat(12), wd: false, sw: 390, sh: 844, tz: "Asia/Kolkata" });
 
 async function boot(over = {}) {
-  const cfg = load({ APP_SECRET: "t", MAIN_APP_URL: "", PUBLIC_URL: "https://up.example.com", SHORT_WAIT_SECONDS: "1", ADMIN_KEY: "adm", SHORT_IP_DAILY_CAP: "3", NO_PURGE: "1", ...over });
+  const cfg = load({ APP_SECRET: "t", MAIN_APP_URL: "", PUBLIC_URL: "https://up.example.com", SHORT_WAIT_SECONDS: "1", ADMIN_KEY: "adm", SHORT_IP_DAILY_CAP: "3", SHORT_DEV_DAILY_CAP: "50", SHORT_MIN_SOLVE_MS: "150", NO_PURGE: "1", ...over });
   cfg.NO_PURGE = true;
   const store = new MemoryStore(); const app = createApp(store, cfg);
   const server = await new Promise((r) => { const s = app.listen(0, "127.0.0.1", () => r(s)); });
@@ -21,10 +22,11 @@ async function boot(over = {}) {
 function solveSvg(svg) {      // test me SVG se asli akshar x ke kram me nikalo (nakli wale fill-opacity ke saath hain)
   return [...svg.matchAll(/<text x="([\d.]+)"[^>]*font-weight="700"[^>]*>([A-Z0-9])<\/text>/g)].map((m) => [Number(m[1]), m[2]]).sort((a, b) => a[0] - b[0]).map((x) => x[1]).join("");
 }
-async function visit(call, code, ip) {
-  const h = { "x-forwarded-for": ip };
+async function visit(call, code, ip, vd, extra = {}) {
+  const h = { "x-forwarded-for": ip, ...(extra.headers || {}) };
   const st = await call("GET", `/api/go/${code}/start`, { headers: h }); assert.equal(st.status, 200, JSON.stringify(st.json));
-  const sv = await call("POST", `/api/go/${code}/solve`, { body: { token: st.json.token, answer: solveSvg(st.json.captcha) }, headers: h });
+  if (!extra.fast) await sleep(200);
+  const sv = await call("POST", `/api/go/${code}/solve`, { body: { token: st.json.token, answer: solveSvg(st.json.captcha), env: extra.env || ENV(vd || ip.replace(/\D/g, "").padStart(24, "0").slice(-24)) }, headers: h });
   assert.equal(sv.json.ok, true, JSON.stringify(sv.json));
   await sleep(1100);
   return call("POST", `/api/go/${code}/get`, { body: { token: sv.json.token }, headers: h });
@@ -45,7 +47,8 @@ test("shortener: web create, captcha, wait, count once per IP, earnings + daily"
     const st = await call("GET", `/api/go/${code}/start`, { headers: { "x-forwarded-for": "7.7.7.7" } });
     const wrong = await call("POST", `/api/go/${code}/solve`, { body: { token: st.json.token, answer: "ZZZZZ" }, headers: { "x-forwarded-for": "7.7.7.7" } });
     assert.equal(wrong.json.error, "wrong_code"); assert.ok(wrong.json.captcha);
-    const ok = await call("POST", `/api/go/${code}/solve`, { body: { token: wrong.json.token, answer: solveSvg(wrong.json.captcha).toLowerCase() }, headers: { "x-forwarded-for": "7.7.7.7" } });
+    await sleep(200);
+    const ok = await call("POST", `/api/go/${code}/solve`, { body: { token: wrong.json.token, answer: solveSvg(wrong.json.captcha).toLowerCase(), env: ENV("cd".repeat(12)) }, headers: { "x-forwarded-for": "7.7.7.7" } });
     assert.equal(ok.json.ok, true);
     const early = await call("POST", `/api/go/${code}/get`, { body: { token: ok.json.token }, headers: { "x-forwarded-for": "7.7.7.7" } });
     assert.equal(early.json.error, "too_early");
@@ -53,6 +56,12 @@ test("shortener: web create, captcha, wait, count once per IP, earnings + daily"
     const g = await call("POST", `/api/go/${code}/get`, { body: { token: ok.json.token }, headers: { "x-forwarded-for": "7.7.7.7" } });
     assert.equal(g.json.ok, true); assert.equal(g.json.url, "https://t.me/filebot?start=abc"); assert.equal(g.json.counted, true);
     const g2 = await visit(call, code, "7.7.7.7"); assert.equal(g2.json.counted, false, "same IP same link 24h");
+    const sameDev = await visit(call, code, "7.7.7.8", "cd".repeat(12)); assert.equal(sameDev.json.counted, false, "same phone, naya IP");
+    const fast = await visit(call, code, "7.7.7.9", null, { fast: true }); assert.equal(fast.json.counted, false, "captcha insaan se tez");
+    const wd = await visit(call, code, "7.7.7.10", null, { env: { ...ENV("ef".repeat(12)), wd: true } }); assert.equal(wd.json.counted, false, "automation browser");
+    const noenv = await visit(call, code, "7.7.7.11", null, { env: {} }); assert.equal(noenv.json.counted, false, "screen nahi");
+    const vpn = await visit(call, code, "7.7.7.12", "12".repeat(12), { headers: { "cf-ipcountry": "US" } }); assert.equal(vpn.json.counted, false, "India time zone, US IP = VPN");
+    const nolang = await visit(call, code, "7.7.7.13", "13".repeat(12), { headers: { "accept-language": "" } }); assert.equal(nolang.json.counted, false, "accept-language nahi");
     const own = await visit(call, code, "5.5.5.5"); assert.equal(own.json.counted, false, "creator network");
     const bot = await call("GET", `/api/go/${code}/start`, { headers: { "x-forwarded-for": "9.1.1.1", "user-agent": "curl/8" } });
     assert.equal(bot.status, 200);
@@ -61,7 +70,7 @@ test("shortener: web create, captcha, wait, count once per IP, earnings + daily"
     assert.equal(me.json.money.linkVisits, 1); assert.equal(me.json.money.earned, 0.002);
     const stt = await call("GET", "/api/me/stats", { headers: T }); assert.equal(stt.json.today.views, 1); assert.equal(stt.json.today.usd, 0.002);
     const ls = await call("GET", "/api/me/posts", { headers: T }); const row = ls.json.posts.find((p) => p.viewId === code);
-    assert.equal(row.kind, "short"); assert.ok(row.clicks >= 4); assert.equal(row.views, 1);
+    assert.equal(row.kind, "short"); assert.ok(row.clicks >= 4); assert.equal(row.views, 1); assert.ok(row.sus >= 5, "naqli roke gaye: " + row.sus);
     const feed = await call("GET", "/api/public/links"); assert.equal(feed.json.links[0].code, code); assert.equal(feed.json.links[0].name, "Asad");
     // delete keeps earnings
     const del = await call("DELETE", `/api/me/posts/${code}`, { headers: T }); assert.equal(del.json.ok, true);
@@ -100,5 +109,33 @@ test("shortener: API key (GPLinks format), text format, alias, daily IP cap, rep
     const un = await call("POST", `/api/admin/links/${c}/hide`, { body: { hidden: false }, headers: { "x-admin-key": "adm" } }); assert.equal(un.json.ok, true);
     assert.equal((await call("GET", `/api/go/${c}/start`, { headers: { "x-forwarded-for": "1.0.0.9" } })).status, 200);
     await app.locals.shortFlush();
+  } finally { server.close(); }
+});
+
+test("archive: DB bhara -> purane links Telegram file me, DB se hate, kholne par wapas, kamai wahi", async () => {
+  const sent = [];
+  const { app, call, server, T, store } = await boot({ ARCHIVE_AT_MB: "10", ARCHIVE_IDLE_DAYS: "1", ARCHIVE_BATCH: "50" });
+  try {
+    const AR = app.locals.archive;
+    const k = await call("GET", "/api/me/apikey", { headers: T });
+    const codes = [];
+    for (let i = 0; i < 5; i++) codes.push((await call("GET", `/api?api=${k.json.key}&url=${encodeURIComponent("https://example.com/old/" + i)}`)).json.shortenedUrl.split("/").pop());
+    const g = await visit(call, codes[0], "3.3.3.3"); assert.equal(g.json.counted, true);
+    await app.locals.shortFlush();
+    const before = (await call("GET", "/api/me", { headers: T })).json.money.earned;
+    for (const p of store.posts.values()) p.createdAt = p.lastHit = Date.now() - 3 * 86400000;   // 3 din purane
+    // nakli Telegram
+    const zlib = require("zlib"); const files = new Map();
+    const cfg = { ...require("../src/config").load({ ARCHIVE_AT_MB: "10", ARCHIVE_IDLE_DAYS: "1", ARCHIVE_BATCH: "50" }), NO_PURGE: true,
+      TG_SEND: async (buf, name) => { const id = "f" + files.size; files.set(id, buf); sent.push(name); return { file_id: id, msg_id: 1 }; }, TG_FETCH: async (id) => files.get(id) };
+    const ar = require("../src/archive").create(store, cfg);
+    store._fakeSize = 50; const st = await ar.runOnce(); store._fakeSize = 0;
+    assert.equal(sent.length, 1); assert.equal(st.last.n, 5);
+    assert.equal(await store.getPost(codes[2]), null, "DB se hata");
+    const lines = zlib.gunzipSync(files.get("f0")).toString().split("\n"); assert.equal(lines.length, 5);
+    const back = await ar.restore(codes[2]); assert.equal(back._id, codes[2]); assert.ok(await store.getPost(codes[2]), "wapas DB me");
+    assert.equal(await ar.restore("zzzzzzzz"), null);
+    const after = (await call("GET", "/api/me", { headers: T })).json.money.earned; assert.equal(after, before, "kamai wahi");
+    void AR;
   } finally { server.close(); }
 });

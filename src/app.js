@@ -66,6 +66,12 @@ function createApp(store, cfg) {
   const rlPublic = limiter({ windowMs: 60e3, max: 90, key: (r) => "p|" + ipOf(r) });
   const rlMe = limiter({ windowMs: 60e3, max: 60, key: (r) => "m|" + ipOf(r) });
 
+  // v50.1: http:// se aaye to https:// par bhejo ("Not secure" na dikhe)
+  app.use((req, res, next) => {
+    const proto = String(req.get("x-forwarded-proto") || "").split(",")[0].trim(), host = String(req.get("host") || "");
+    if (proto === "http" && host && !/^(localhost|127\.|0\.0\.0\.0)/.test(host) && req.path !== "/health") return res.redirect(301, "https://" + host.replace(/[^A-Za-z0-9.:-]/g, "") + req.originalUrl);
+    next();
+  });
   app.get("/health", (req, res) => res.json({ ok: true, store: store.kind }));
   app.get("/api/config", (req, res) => res.json({
     ok: true, unlockSeconds: cfg.UNLOCK_SECONDS, perViewUsd: cfg.PAYOUT_PER_VIEW_USD, per1000Usd: Math.round(cfg.PAYOUT_PER_VIEW_USD * 1000 * 100) / 100,
@@ -119,7 +125,7 @@ function createApp(store, cfg) {
     let tv = 0, tu = 0; const sbase = SH ? SH.baseOf(req) : `${req.protocol}://${req.get("host")}`;
     const posts = rows.map((p) => { const sh = p.kind === "short", u = sh ? smoney(p.views) : money(p.views); tv += p.views || 0; tu += u; return {
       viewId: p._id, kind: sh ? "short" : "post", title: p.title || "", createdAt: p.createdAt, views: p.views || 0, clicks: p.clicks || 0, usd: u, pts: Math.round(u * cfg.PTS_PER_USD), link2: p.link || "",
-      hidden: !!p.hidden, reports: p.reports || 0, via: p.via || "", list: !!p.list, hasImage: !!(p.hasImage || p.image), link: sh ? `${sbase}/${p._id}` : `${base}/?view=${p._id}` }; });
+      hidden: !!p.hidden, reports: p.reports || 0, sus: p.sus || 0, via: p.via || "", list: !!p.list, hasImage: !!(p.hasImage || p.image), link: sh ? `${sbase}/${p._id}` : `${base}/?view=${p._id}` }; });
     res.json({ ok: true, posts, totals: { views: tv, usd: Math.round(tu * 1e6) / 1e6 }, perViewUsd: cfg.PAYOUT_PER_VIEW_USD, short1000Usd: cfg.SHORT_PER_1000_USD });
   });
   app.delete("/api/me/posts/:id", rlMe, async (req, res) => {
