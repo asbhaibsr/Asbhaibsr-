@@ -37,6 +37,18 @@ function createApp(store, cfg) {
   if (!LIC.ok) console.error("⛔ Copyright notice hataya / badla gaya — copy wali jagah par log asli ASB Links par bheje jaayenge.");
   app.use(GUARD.middleware(LIC));
   app.locals.lic = LIC;
+  // v60: Koyeb / doosra address = noindex (Google me sirf up.asbrewards.online aaye). API / admin / quick link bhi noindex.
+  const SEO_OK = new Set(String(process.env.SEO_HOSTS || "up.asbrewards.online").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean));
+  // asli domain: Worker ka X-Forwarded-Host, ya Cloudflare ka apna "CF-Worker: asbrewards.online" (purane Worker me bhi aata hai)
+  const seoOk = (req) => { const xf = String(req.get("x-forwarded-host") || "").split(",")[0].trim().split(":")[0].toLowerCase(); if (SEO_OK.has(xf)) return true;
+    const cw = String(req.get("cf-worker") || "").trim().toLowerCase(); if (cw && [...SEO_OK].some((x) => x === cw || x.endsWith("." + cw))) return true;
+    return SEO_OK.has(String(req.get("host") || "").split(":")[0].toLowerCase()); };
+  app.locals.seoOk = seoOk;
+  app.use((req, res, next) => {
+    const ok = seoOk(req);
+    if (!ok) res.set("X-Robots-Tag", "noindex, nofollow"); else if (/^\/(api|cp-|st\b|tg\/|admin)/.test(req.path)) res.set("X-Robots-Tag", "noindex");
+    next();
+  });
   app.get("/api/whoami", (req, res) => { res.set("Cache-Control", "no-store"); res.json({ asb: "links", k: S.hash("asb-who").slice(0, 16) }); });
   app.use(require("compression")({ threshold: 1024 }));          // v52: chhote page = tez + kam data (1 lakh users)
   // v54: asli visitor IP — Koyeb ka aakhri (pakka) hop, Cloudflare Worker se aaya ho to uske pehle wala (security.pickIp)
@@ -329,13 +341,29 @@ function createApp(store, cfg) {
     const tags = `<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}">` +
       `<meta property="og:image" content="${esc(host)}/img/up_hero.webp"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="600">` +
       `<meta property="og:url" content="${esc(host)}/?view=${esc(vid)}"><meta property="og:type" content="website"><meta name="twitter:card" content="summary_large_image">`;
-    const html = INDEX.replace(/<meta property="og:title"[^>]*>/, "").replace(/<meta property="og:description"[^>]*>/, "").replace("</head>", tags + "</head>")
+    const html = INDEX.replace(/<meta property="og:title"[^>]*>/, "").replace(/<meta property="og:description"[^>]*>/, "").replace(/<meta property="og:image"[^>]*>/, "").replace(/<meta property="og:url"[^>]*>/, "").replace("</head>", tags + "</head>")
       .replace(/<title>[^<]*<\/title>/, `<title>${esc(title)}</title>`);
     res.set({ "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=300" }).send(html);
   });
   app.get(["/terms", "/terms/"], (req, res) => res.sendFile(path.join(__dirname, "..", "public", "terms.html"), { maxAge: "1h" }));
   // v51: Help Center, Contact, Privacy, Disclaimer, Report Abuse, About, Blog (updates) — ek jaisa header / footer
-  const PAGES = ["guide", "help", "contact", "privacy", "disclaimer", "report", "about", "blog", "status"];
+  const PAGES = ["guide", "help", "contact", "privacy", "disclaimer", "report", "about", "blog", "status", "shortlink", "earn-money"];
+  // v60: 🔎 Google ke liye — robots.txt + sitemap.xml. Sirf asli domain index ho (Koyeb wala address nahi).
+  const SEO_HOSTS = new Set(String(process.env.SEO_HOSTS || "up.asbrewards.online").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean));
+  const SEO_BASE = "https://" + [...SEO_HOSTS][0];
+  app.get("/robots.txt", (req, res) => {
+    res.type("text/plain").set("Cache-Control", "public, max-age=3600");
+    if (!app.locals.seoOk(req)) return res.send("User-agent: *\nDisallow: /\n");
+    res.send("User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /api\nDisallow: /cp-\nDisallow: /st\nDisallow: /tg/\nDisallow: /admin\n" +
+      "Sitemap: " + SEO_BASE + "/sitemap.xml\nSitemap: https://asbrewards.online/sitemap.xml\n");
+  });
+  app.get("/sitemap.xml", (req, res) => {
+    const day = new Date().toISOString().slice(0, 10);
+    const U = [["/", "daily", "1.0"], ["/shortlink", "weekly", "0.9"], ["/earn-money", "weekly", "0.9"], ["/guide", "weekly", "0.8"], ["/help", "monthly", "0.6"], ["/about", "monthly", "0.5"],
+      ["/blog", "weekly", "0.5"], ["/contact", "yearly", "0.3"], ["/terms", "yearly", "0.3"], ["/privacy", "yearly", "0.3"], ["/disclaimer", "yearly", "0.2"]];
+    res.type("application/xml").set("Cache-Control", "public, max-age=86400").send('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+      U.map((u) => `<url><loc>${SEO_BASE}${u[0]}</loc><lastmod>${day}</lastmod><changefreq>${u[1]}</changefreq><priority>${u[2]}</priority></url>`).join("") + "</urlset>");
+  });
   app.get(PAGES.flatMap((p) => ["/" + p, "/" + p + "/"]), (req, res) => res.sendFile(path.join(__dirname, "..", "public", "pages", req.path.replace(/\//g, "") + ".html"), { maxAge: "10m" }));
   // v50.3: Monetag push service worker — site ki root par /sw.js (CSP nahi, warna importScripts ruk jata)
   const SWJS = (() => { const [d, z] = String(cfg.MONETAG_SW || "").split("|").map((x) => (x || "").trim());

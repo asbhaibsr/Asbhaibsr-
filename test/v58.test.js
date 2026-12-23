@@ -70,3 +70,25 @@ test("v59: Google button (GIS) ka token yahin jaancha jaata hai — sahi sign = 
     assert.equal((await call("POST", "/api/auth/google/gis", {}, { credential: t.join(".") })).status, 401, "badla hua token");
   } finally { server.close(); global.fetch = prevFetch; }
 });
+
+test("v60 SEO: robots + sitemap sirf asli domain par, Koyeb par noindex, naye pages", async () => {
+  const { server, call } = await boot();
+  try {
+    const r = await call("GET", "/robots.txt", { host: "up.asbrewards.online" }); assert.match(r.text, /Sitemap: https:\/\/up\.asbrewards\.online\/sitemap\.xml/); assert.match(r.text, /Disallow: \/api\//);
+    const rk = await call("GET", "/robots.txt", { host: "weak-x.cloud.mistral.run" }); assert.match(rk.text, /Disallow: \/\n/);
+    const rw = await call("GET", "/robots.txt", { host: "weak-x.cloud.mistral.run", "x-forwarded-host": "up.asbrewards.online" }); assert.match(rw.text, /Allow: \//, "Cloudflare Worker wala asli domain");
+    const sm = await call("GET", "/sitemap.xml", { host: "up.asbrewards.online" }); assert.match(sm.text, /\/shortlink<\/loc>/); assert.match(sm.text, /\/earn-money<\/loc>/);
+    const p = await call("GET", "/shortlink", { host: "up.asbrewards.online" }); assert.equal(p.status, 200); assert.match(p.text, /rel="canonical" href="https:\/\/up\.asbrewards\.online\/shortlink"/); assert.match(p.text, /FAQPage/); assert.equal(p.h["x-robots-tag"], undefined);
+    const k = await call("GET", "/shortlink", { host: "weak-x.cloud.mistral.run" }); assert.match(k.h["x-robots-tag"], /noindex/);
+    const idx = await call("GET", "/", { host: "up.asbrewards.online" }); assert.match(idx.text, /<h1>ASB Links — shortlink se paise kamao<\/h1>/); assert.match(idx.text, /rel="canonical"/);
+    assert.match((await call("GET", "/api/whoami", { host: "up.asbrewards.online" })).h["x-robots-tag"], /noindex/);
+  } finally { server.close(); }
+});
+
+test("v60 SEO: purana Cloudflare Worker (sirf CF-Worker header) bhi asli domain", async () => {
+  const { server, call } = await boot();
+  try {
+    const r = await call("GET", "/shortlink", { host: "weak-x.cloud.mistral.run", "cf-worker": "asbrewards.online" }); assert.equal(r.h["x-robots-tag"], undefined);
+    assert.match((await call("GET", "/robots.txt", { host: "weak-x.cloud.mistral.run", "cf-worker": "asbrewards.online" })).text, /Allow: \//);
+  } finally { server.close(); }
+});

@@ -58,7 +58,7 @@ test("links bot: start, short, bulk, forward, stats, setpay, withdraw rules, api
     let t = last().body.text; assert.match(t, /Short link taiyaar/); const s1 = /https:\/\/up\.example\.com\/([A-Za-z0-9_-]{8})/.exec(t)[1];
     const a = await store.getAccountByTg(9); assert.ok(a); const L = await store.getPost(s1); assert.equal(L.acct, a._id); assert.equal(L.via, "bot"); assert.equal(L.creatorIpHash, undefined);
     await LB.onUpdate(msg(9, "Part 1: https://example.com/a\nPart 2: https://example.com/b\nPart 1 again https://example.com/a"));
-    t = last().body.text; assert.match(t, /2 link short ho gaye/); assert.match(t, /Part 2: https:\/\/up\.example\.com\//); assert.ok(!/example\.com\/a/.test(t));
+    t = last().body.text; assert.match(t, /2 link short ho gaye/); assert.match(t, /Part 2: https:\/\/up\.example\.com\//); assert.ok(!/\/\/example\.com\/a/.test(t));
     await LB.onUpdate(msg(9, "", { caption: "New movie 🔥 https://example.com/c", forward_origin: { type: "channel" } }));
     assert.match(last().body.text, /1 link short ho gaye/);
     await LB.onUpdate(msg(9, "/short https://example.com/d | Mera Title")); const s4 = /up\.example\.com\/([A-Za-z0-9_-]{8})/.exec(last().body.text)[1];
