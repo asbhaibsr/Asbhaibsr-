@@ -107,7 +107,7 @@ test("v62: Google redirect tareeka — Google ka POST wapas site par, nonce zaro
     const good = { iss: "https://accounts.google.com", aud: "cid.apps.googleusercontent.com", exp: Date.now() / 1000 + 600, sub: "r1", email: "red@gmail.com", email_verified: true, nonce: n.json.nonce };
     const noCk = await post("/api/auth/google/cb", { credential: sign(good) }, { origin: "https://accounts.google.com" }); assert.match(noCk.h.location, /g=state/, "nonce cookie ke bina nahi");
     const bad = await post("/api/auth/google/cb", { credential: sign({ ...good, nonce: "other" }) }, { origin: "https://accounts.google.com", cookie }); assert.match(bad.h.location, /g=state/);
-    const ok = await post("/api/auth/google/cb", { credential: sign(good) }, { origin: "https://accounts.google.com", cookie }); assert.equal(ok.status, 303); const m = /^\/#\/g\/([A-Za-z0-9_-]+)$/.exec(ok.h.location); assert.ok(m, ok.h.location);
+    const ok = await post("/api/auth/google/cb", { credential: sign(good) }, { origin: "null", cookie }); assert.equal(ok.status, 303); const m = /^\/#\/g\/([A-Za-z0-9_-]+)$/.exec(ok.h.location); assert.ok(m, ok.h.location);
     const f = await call("POST", "/api/auth/google/finish", {}, { c: m[1] }); assert.ok(f.json.ok && f.json.token); assert.equal(f.json.me.email, "red@gmail.com");
     const evil = await post("/api/auth/google/finish", { c: "x" }, { origin: "https://evil.example" }); assert.equal(evil.status, 403, "doosri site se nahi");
   } finally { server.close(); global.fetch = prevFetch; }

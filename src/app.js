@@ -98,7 +98,8 @@ function createApp(store, cfg) {
   app.use(["/api/me", "/api/auth", "/api/admin"], (req, res, next) => {
     if (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") return next();
     const o = req.get("origin"); if (!o) return next();
-    if (o === "https://accounts.google.com" && req.originalUrl.split("?")[0] === "/api/auth/google/cb") return next();   // v62: Google ka wapas bhejna (nonce se jaancha jaata hai)
+    // v62/v64: Google ka wapas bhejna — browser yahan Origin "null" bhi bhejta hai. Is ek address par origin jaanch nahi (Google ka sign + nonce cookie se jaancha jaata hai)
+    if (req.method === "POST" && req.originalUrl.split("?")[0] === "/api/auth/google/cb") return next();
     let host = ""; try { host = new URL(o).host; } catch (e) {}
     if (host && (host === req.get("host") || cfg.ALLOWED_ORIGINS.has(o))) return next();
     return res.status(403).json({ ok: false, error: "bad_origin" });
