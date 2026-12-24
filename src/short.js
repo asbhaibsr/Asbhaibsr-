@@ -207,20 +207,27 @@ function mount(app, store, cfg, h) {
   async function createLink(acct, b, req) {
     const url = okUrl(String(b.url || ""), selfHosts, cfg.SHORT_BLOCK_DOMAINS);
     if (!url) return { error: "bad_url" };
-    const chk = LX ? await LX.checkUrl(url) : {};                 // v51/v52: blocklist, IP wale link, apna khatarnaak-link check
-    if (chk.block) return { error: chk.block };
     const lh = lhOf(url);
     const alias = String(b.alias || "").trim();
     if (alias && (!CODE_RE.test(alias) || RESERVED.has(alias.toLowerCase()))) return { error: "bad_alias" };
-    const now = Date.now();
-    if (!alias) { const old = await store.findShortByUrl(acct, url, lh); if (old && !old.hidden) return { code: old._id, old: true }; }
-    const dc = await dayCount(acct); if (dc.n >= cfg.SHORT_API_DAILY) return { error: "daily_limit" };
     if (AR.full()) return { error: "storage_full" };
-    if (alias && await store.getPost(alias)) return { error: "alias_taken" };
+    const now = Date.now();
+    // v65: ⚡ saari jaanch EK SAATH (pehle ek ke baad ek — har ek par database ka chakkar, isliye link banne me der lagti thi)
+    const first = alias || newId(6);
+    const [chk, old, dc, taken] = await Promise.all([
+      LX ? LX.checkUrl(url) : {},                                  // v51/v52: blocklist, IP wale link, apna khatarnaak-link check
+      alias ? null : store.findShortByUrl(acct, url, lh),
+      dayCount(acct),
+      store.getPost(first),
+    ]);
+    if (chk.block) return { error: chk.block };
+    if (old && !old.hidden) return { code: old._id, old: true };
+    if (dc.n >= cfg.SHORT_API_DAILY) return { error: "daily_limit" };
+    if (alias && taken) return { error: "alias_taken" };
     const title = String(b.title || "").replace(/[\u0000-\u001f<>]/g, " ").trim().slice(0, cfg.MAX_TITLE);
     for (let i = 0; i < 4; i++) {
-      const code = alias || newId(6);
-      if (!alias && await store.getPost(code)) continue;
+      const code = i === 0 ? first : newId(6);
+      if (!alias && (i === 0 ? taken : await store.getPost(code))) continue;
       try {
         // v50.1: chhota document (1 lakh link ≈ 30 MB) — khaali / false wale field likhte hi nahi
         const doc = { _id: code, kind: "short", acct, link: url, lh, createdAt: now, views: 0, clicks: 0 };

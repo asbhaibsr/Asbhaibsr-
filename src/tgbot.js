@@ -107,10 +107,9 @@ function mount(app, store, cfg, h) {
     const urls = [...new Set((String(text || "").match(URL_RE) || []).map((u) => u.replace(/[).,!?\]]+$/, "")))].slice(0, 50);
     if (!urls.length) return null;
     const map = {}, bad = [], base = short.baseFor(a) || site();
-    for (const u of urls) {
-      const r = await short.createLink(a._id, { url: u, api: true, via: "bot", list: !!(a.botCfg && a.botCfg.list) && !!(opts && opts.title), title: (opts && opts.title) || "" }, null);
-      if (r.code) map[u] = `${base}/${r.code}`; else bad.push([u, r.error]);
-    }
+    // v65: ⚡ saare link ek saath (pehle ek ke baad ek)
+    const rs = await Promise.all(urls.map((u) => short.createLink(a._id, { url: u, api: true, via: "bot", list: !!(a.botCfg && a.botCfg.list) && !!(opts && opts.title), title: (opts && opts.title) || "" }, null).catch(() => ({ error: "server" }))));
+    urls.forEach((u, i) => { const r = rs[i]; if (r.code) map[u] = `${base}/${r.code}`; else bad.push([u, r.error]); });
     let out = String(text); Object.keys(map).sort((x, y) => y.length - x.length).forEach((u) => { out = out.split(u).join(map[u]); });
     return { out, map, bad, n: Object.keys(map).length };
   }

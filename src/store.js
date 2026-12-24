@@ -245,7 +245,7 @@ class MongoStore {
   constructor(uri, dbName, uri2) { this.uri = uri; this.dbName = dbName; this.uri2 = uri2 || ""; this.kind = "mongo"; }
   async init() {
     const { MongoClient } = require("mongodb");
-    this.client = new MongoClient(this.uri, { serverSelectionTimeoutMS: 15000, maxPoolSize: 10 });
+    this.client = new MongoClient(this.uri, { serverSelectionTimeoutMS: 15000, maxPoolSize: 20, minPoolSize: 4 });   // v65: 4 connection hamesha khule (naya connection banne me der lagti thi)
     await this.client.connect();
     const db = this.client.db(this.dbName);
     this.db = db;
@@ -274,7 +274,7 @@ class MongoStore {
     await this.archives.createIndex({ at: -1 });
     this.dbs = [db]; this.PS = [this.posts];
     if (this.uri2) {
-      this.client2 = new MongoClient(this.uri2, { serverSelectionTimeoutMS: 15000, maxPoolSize: 10 });
+      this.client2 = new MongoClient(this.uri2, { serverSelectionTimeoutMS: 15000, maxPoolSize: 20, minPoolSize: 2 });
       await this.client2.connect(); const db2 = this.client2.db(this.dbName); this.dbs.push(db2); this.PS.push(db2.collection("posts"));
       await this.PS[1].createIndex({ acct: 1, createdAt: -1 });
     }
@@ -302,7 +302,9 @@ class MongoStore {
   }
   async createPost(p) { await (p.kind === "short" ? this.PS[this.PS.length - 1] : this.posts).insertOne(p); }
   async getPost(id, withImage = false) {
-    for (let i = 0; i < this.PS.length; i++) { const d = await this.PS[i].findOne({ _id: id }, withImage ? {} : { projection: { image: 0 } }); if (d) { if (i) Object.defineProperty(d, "_db", { value: i }); return d; } }
+    // v65: dono database ek saath poochho (pehle ek ke baad ek)
+    const r = await Promise.all(this.PS.map((c) => c.findOne({ _id: id }, withImage ? {} : { projection: { image: 0 } })));
+    for (let i = 0; i < r.length; i++) { const d = r[i]; if (d) { if (i) Object.defineProperty(d, "_db", { value: i }); return d; } }
     return null;
   }
   async _all(fn) { const out = []; for (const c of this.PS) out.push(...await fn(c)); return out; }
@@ -358,8 +360,8 @@ class MongoStore {
     return (r.length ? r[0].v || 0 : 0) + ((a && a.archViews) || 0);
   }
   async sviewsByAcct(acct) { const a = await this.accounts.findOne({ _id: acct }, { projection: { sv: 1, archSViews: 1 } }); return ((a && a.sv) || 0) + ((a && a.archSViews) || 0); }
-  async findShortByUrl(acct, url, lh) { for (const c of this.PS) { const d = await c.findOne({ acct, lh, kind: "short" }, { projection: { image: 0, text: 0 } }); if (d && d.link === url) return d; } return null; }
-  async countShortSince(acct, since) { let n = 0; for (const c of this.PS) n += await c.countDocuments({ acct, kind: "short", createdAt: { $gte: since } }); return n; }
+  async findShortByUrl(acct, url, lh) { const r = await Promise.all(this.PS.map((c) => c.findOne({ acct, lh, kind: "short" }, { projection: { image: 0, text: 0 } }))); for (const d of r) if (d && d.link === url) return d; return null; }
+  async countShortSince(acct, since) { const r = await Promise.all(this.PS.map((c) => c.countDocuments({ acct, kind: "short", createdAt: { $gte: since } }))); return r.reduce((x, y) => x + y, 0); }
   async flushShort(hits, daily) {
     const ops = this.PS.map(() => []), acc = {};
     for (const [id, x] of hits) {
