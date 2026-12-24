@@ -441,7 +441,9 @@
 
     /* ---------- landing ke naye hisse ---------- */
     function landingExtra() {
-      function card(i, b, p) { return h("div", { class: "wc" }, h("i", null, i), h("b", null, b), h("p", null, p)); }
+      var CI = { "⚡": "up_rocket", "🎯": "up_link", "🔒": "up_lock", "📊": "up_chart", "📁": "up_doc", "📋": "up_zip", "🌙": "up_gear", "🔐": "up_lock", "🛡": "up_done", "🚫": "up_trash", "🧾": "up_doc", "🔑": "up_gear" };
+      function card(i, b, p) { var ic = h("i", null, i); if (CI[i]) { var im = new Image(); im.src = "/img/" + CI[i] + ".webp?v=1"; im.alt = ""; im.loading = "lazy"; im.onerror = function () { ic.textContent = i; ic.classList.remove("hasi"); }; ic.textContent = ""; ic.appendChild(im); ic.className = "hasi"; }
+        return h("div", { class: "wc" }, ic, h("span", { class: "wct" }, h("b", null, b), h("p", null, p))); }
       var why = h("section", { class: "lsec", id: "why" }, h("div", { class: "in" }, h("p", { class: "kick2" }, "Features"), h("h2", null, t("Kyun ASB Links?")),
         h("div", { class: "fgrid" }, [["⚡", "Turant short link", "Website, bot ya API — 1 second me."], ["🎯", "Apna naam (alias)", "pushpa2-hd jaisa yaad rehne wala link."], ["🔒", "Password wala link", "Sirf jinhe password pata ho wahi kholein."],
           ["⏳", "Expiry date", "Is din ke baad link apne aap band."], ["📱", "QR code", "Har link ka QR — poster / video me lagao."], ["📊", "Desh / device / source", "Kaun kahan se aaya — saaf graph."],

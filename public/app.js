@@ -425,7 +425,10 @@
     load(mon);
     if (X.dashExtra) X.dashExtra(main);                                     /* v51: unique visitors, aaj ke clicks, recent activity, top links */
   }
-  function stat(ic, bg, fg, valEl, label, tag) { var i = h("div", { class: "ic" }, ic); i.style.background = bg; i.style.color = fg; return h("div", { class: "box stat" }, i, tag ? h("span", { class: "tag" }, "↑ " + tag) : null, valEl, h("small", null, label)); }
+  /* v66: Asad ki 3D tasveerein emoji ki jagah (na mile to emoji hi) */
+  var IMG3 = { "🔗": "up_link", "👁": "up_views", "✅": "up_done", "💸": "up_cash", "👥": "up_user", "📈": "up_chart", "$": "up_wallet", "👛": "up_wallet", "✔": "up_done", "💵": "up_cash", "↺": "up_chart" };
+  function icImg(ic) { var n = IMG3[ic]; if (!n) return ic; var im = new Image(); im.src = "/img/" + n + ".webp?v=1"; im.alt = ""; im.className = "i3"; im.onerror = function () { im.replaceWith(document.createTextNode(ic)); }; return im; }
+  function stat(ic, bg, fg, valEl, label, tag) { var i = h("div", { class: "ic" + (IMG3[ic] ? " hasi" : "") }, icImg(ic)); i.style.background = bg; i.style.color = fg; return h("div", { class: "box stat" }, i, tag ? h("span", { class: "tag" }, "↑ " + tag) : null, valEl, h("small", null, label)); }
   function monName(m) { var d = new Date(m + "-01T00:00:00Z"); return d.toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" }); }
   function chart(cv, days) {
     var dpr = Math.min(2, window.devicePixelRatio || 1), W = cv.clientWidth || 320, H = cv.clientHeight || 280; cv.width = W * dpr; cv.height = H * dpr;
@@ -647,10 +650,10 @@
     reqB.style.marginTop = "12px";
     add(main, [h("h2", null, "💸 Withdraw"),
       h("div", { class: "wcards" }, wcard("👛", "#2a1d55", av, "Available Balance", "ready", "● READY"), wcard("🕑", "#3a2a12", pe, "Pending Withdrawn", "proc", "⏳ PROCESSING"), wcard("✔", "#12352a", dn, "Total Withdrawn", "done", "✓ COMPLETE")),
-      h("div", { class: "box center" }, h("div", { class: "bigic" }, "💵"), h("h3", null, "Request Withdrawal"), h("p", { class: "mu" }, "Apni kamai apne payment account me nikalo"), payTxt, h("label", { class: "f", for: "amt" }, "Amount (USD · $1 = 10,000 pts)"), amt, minT, err, reqB,
+      h("div", { class: "box center" }, h("div", { class: "bigic hasi" }, icImg("💵")), h("h3", null, "Request Withdrawal"), h("p", { class: "mu" }, "Apni kamai apne payment account me nikalo"), payTxt, h("label", { class: "f", for: "amt" }, "Amount (USD · $1 = 10,000 pts)"), amt, minT, err, reqB,
         h("button", { class: "btn ghost full", on: { click: function () { location.hash = "#/settings"; } } }, "⚙ Withdrawal Settings")),
       h("div", { class: "box" }, h("h3", null, "🕑 Processing time"), h("p", { class: "mu" }, "Request ke 24–48 ghante me payment. Chhutti ke din thoda zyada lag sakta hai.")),
-      h("div", { class: "box" }, h("div", { class: "bigic" }, "↺"), h("h3", { class: "center" }, "Transaction History"), h("p", { class: "mu center" }, "Aapki saari withdrawal requests aur unka status"), hist,
+      h("div", { class: "box" }, h("div", { class: "bigic hasi" }, icImg("↺")), h("h3", { class: "center" }, "Transaction History"), h("p", { class: "mu center" }, "Aapki saari withdrawal requests aur unka status"), hist,
         h("div", { class: "legend" }, legend("#22c55e", "Approved", "manzoor — payment bheja ja raha hai"), legend("#f5b81c", "Pending", "request check ho rahi hai"), legend("#3b82f6", "Complete", "payment pahunch gaya"),
           legend("#f87171", "Cancelled", "request radd"), legend("#a78bfa", "Returned", "paisa wapas balance me")))]);
     main.querySelector(".wcards").style.marginBottom = "14px"; [].forEach.call(main.querySelectorAll(".box"), function (b) { b.style.marginBottom = "14px"; });
@@ -696,7 +699,7 @@
       h("button", { class: "btn full ghost", on: { click: close } }, "Baad me")]);
     bg.appendChild(box); document.body.appendChild(bg);
   }
-  function wcard(ic, bg, valEl, label, cls, tagTxt) { var i = h("div", { class: "ic" }, ic); i.style.width = "60px"; i.style.height = "60px"; i.style.borderRadius = "16px"; i.style.display = "grid"; i.style.placeItems = "center"; i.style.fontSize = "1.5rem"; i.style.background = bg;
+  function wcard(ic, bg, valEl, label, cls, tagTxt) { var i = h("div", { class: "ic" + (IMG3[ic] ? " hasi" : "") }, icImg(ic)); i.style.width = "60px"; i.style.height = "60px"; i.style.borderRadius = "16px"; i.style.display = "grid"; i.style.placeItems = "center"; i.style.fontSize = "1.5rem"; i.style.background = bg;
     return h("div", { class: "box wc" }, i, h("span", { class: "st " + cls }, tagTxt), valEl, h("small", { class: "mu" }, label)); }
   function legend(col, a, b) { var d = h("span", { class: "dot" }); d.style.background = col; return h("div", null, d, h("b", null, a), h("span", { class: "mu" }, "— " + b)); }
 

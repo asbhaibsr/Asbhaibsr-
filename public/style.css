@@ -434,3 +434,34 @@ body{font-size:1rem;line-height:1.55}
 
 /* v61: Google button kabhi card se bada na ho */
 .gtop .gsi{overflow:hidden;max-width:100%}.gtop .gsi svg{max-width:24px;max-height:24px}.gtop .gsi iframe{max-width:100%}
+
+/* ===== v66: design sudhaar (light theme me chhupe number, lambi landing, withdraw cards, 3D tasveerein) ===== */
+/* dark cards par hamesha safed likhai — light theme me number gayab the */
+.today,.exp,.calc,.lband .in{color:#f4f1ff}
+.today b,.exp b,.calc b,.calc output,.lband h2{color:#fff}
+.today small,.exp small,.exp .mu,.calc small,.calc label,.calc p,.calc .mu,.lband p{color:#cfc7f7!important}
+.calc .ck2,.calc .cbx{color:#f4f1ff}
+[data-theme="light"] .rc.main>small:nth-of-type(2){color:#4b2a9e}
+[data-theme="light"] .rc.main{background:linear-gradient(150deg,#e9ddff,#ffe1ef);border-color:#c9b3ff}
+/* features / security: 2 column, chhote card (pehle har card me 40px khaali jagah thi) */
+.fgrid .wc{flex-direction:row;align-items:flex-start;gap:12px;padding:14px}
+.fgrid .wc b{margin-top:0;font-size:1rem;line-height:1.25}
+.fgrid .wc p{margin:3px 0 0;font-size:.84rem;line-height:1.4}
+.fgrid .wc>i{flex:none;width:44px;height:44px;font-size:1.3rem}
+.wc>i.hasi,.ic.hasi,.bigic.hasi{background:none!important}
+.wc>i.hasi img{width:44px;height:44px;object-fit:contain;filter:drop-shadow(0 4px 8px rgba(124,77,255,.3))}
+@media (max-width:520px){.fgrid{grid-template-columns:1fr 1fr;gap:10px}.fgrid .wc{flex-direction:column;gap:6px;padding:12px}.fgrid .wc>i,.wc>i.hasi img{width:40px;height:40px}}
+/* dashboard: 3D tasveer wale icon */
+.ic.hasi{display:grid;place-items:center}
+.ic .i3{width:82%;height:82%;object-fit:contain;filter:drop-shadow(0 3px 6px rgba(0,0,0,.25))}
+.bigic.hasi .i3{width:64px;height:64px;object-fit:contain;filter:drop-shadow(0 6px 12px rgba(124,77,255,.35))}
+/* withdraw ke 3 card: ek line me saaf (pehle chip icon ke upar chadh jaati thi) */
+.wcards{grid-template-columns:1fr;gap:10px}
+.wcards .wc{display:grid;grid-template-columns:auto 1fr auto;grid-template-areas:"ic v st" "ic l st";align-items:center;column-gap:12px;row-gap:0;padding:12px 14px;position:relative}
+.wcards .wc>.ic{grid-area:ic;width:48px!important;height:48px!important}
+.wcards .wc>b{grid-area:v;margin:0;font-size:1.35rem;line-height:1.15}
+.wcards .wc>small{grid-area:l}
+.wcards .wc>.st{grid-area:st;position:static;font-size:.68rem;padding:4px 9px;white-space:nowrap}
+/* + button content ko na dhake */
+#main,.shell main{padding-bottom:96px}
+.calc *:not(.lbtn):not(input){color:inherit}.calc small,.calc .mu{color:#cfc7f7!important}
