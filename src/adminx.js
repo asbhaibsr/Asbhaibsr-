@@ -176,7 +176,7 @@ function mount(app, store, cfg, h) {
   }
   app.post("/api/admin/backup", async (req, res) => res.json(await backup()));
   app.get("/api/admin/backup", async (req, res) => res.json({ ok: true, last: (await SET.get("backup")) || null }));
-  if (!cfg.NO_PURGE) { const tb = setInterval(async () => { const l = (await SET.get("backup").catch(() => null)) || {}; if (Date.now() - (l.at || 0) > 22 * 3600e3) backup().then((r) => { if (!r.ok) console.error("[backup]", r.error); }); }, 3600e3); tb.unref(); }
+  if (!cfg.NO_PURGE) { const tb = setInterval(async () => { const l = (await SET.get("backup").catch(() => null)) || {}; if (Date.now() - (l.at || 0) > 7 * 24 * 3600e3 - 2 * 3600e3) backup().then((r) => { if (!r.ok) console.error("[backup]", r.error); }); }, 3600e3); tb.unref(); }
 
   /* ---------- error alert ---------- */
   let lastErr = 0;
