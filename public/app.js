@@ -129,7 +129,7 @@
   }
   /* v50.4: photo jo Asad bhejega — na ho to rangeen dabba + likha hua */
   function photo(name, cls, fallback) {
-    var w = h("div", { class: "ph " + (cls || "") }), im = new Image(); im.alt = ""; im.loading = /slide1|login/.test(name) ? "eager" : "lazy"; im.decoding = "async";
+    var w = h("div", { class: "ph " + (cls || "") }), im = new Image(); im.alt = ""; im.loading = /slide1|login|al_hero/.test(name) ? "eager" : "lazy"; im.decoding = "async";
     im.onload = function () { w.classList.add("ok"); }; im.onerror = function () { im.remove(); w.classList.add("nf"); };
     im.src = "/img/" + name + ".webp?v=1"; w.appendChild(im); if (fallback) w.appendChild(h("div", { class: "phf" }, fallback)); return w;
   }
@@ -176,7 +176,7 @@
     qu.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); quick(); } });
     var rateTxt = h("b", null, "$2"), n1 = h("b", null, "—"), n2 = h("b", null, "—"), n3 = h("b", null, "—");
     // slideshow (Asad ki 3 photo: img/ln_slide1..3.webp)
-    var SL = [["ln_slide1", "Link chhota karo, har visit par kamao", "Koi bhi link — video, channel, file, app"], ["ln_slide2", "1,000 visits = $2", "UPI · Bank · wallet · USDT"], ["ln_slide3", "Telegram bot + API se link banao", "Movies bot me bhi chalta hai"]];
+    var SL = [["al_hero", "Link chhota, kamai badi", "Sirf asli visits ginte hain · roz payout"], ["ln_slide1", "Link chhota karo, har visit par kamao", "Koi bhi link — video, channel, file, app"], ["ln_slide2", "1,000 visits = $2", "UPI · Bank · wallet · USDT"], ["ln_slide3", "Telegram bot + API se link banao", "Movies bot me bhi chalta hai"]];
     var track = h("div", { class: "sltr" }), dots = h("div", { class: "sld" }), cur = 0, timer = 0;
     SL.forEach(function (x, i) {
       track.appendChild(h("div", { class: "sls s" + (i + 1) }, photo(x[0], "slp", h("div", null, h("b", null, x[1]), h("span", null, x[2])))));
