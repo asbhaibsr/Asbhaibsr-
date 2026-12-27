@@ -45,6 +45,7 @@
     mini.addEventListener("click", function () { setMini(!H.classList.contains("s84min")); });
     var out = mk("button", "s84out", "↪ " + L("Log out", "Log out")); out.type = "button"; out.setAttribute("data-tip", "Log out");
     out.addEventListener("click", function () { try { LS.removeItem("asb_up_tok"); } catch (e) {} location.hash = "#/"; location.reload(); });
+    var ppl = mk("button", "s84pp", "✅ " + L("Payment proofs", "Payment proofs")); ppl.type = "button"; ppl.setAttribute("data-tip", "Payment proofs"); ppl.addEventListener("click", function () { window.open("https://asbrewards.online/proofs", "_blank", "noopener"); }); side.insertBefore(ppl, null);
     ft.appendChild(mini); ft.appendChild(out); side.appendChild(ft);
     setMini(lsGet("asb_side_mini") === "1");
     /* mobile: backdrop + swipe + Esc */
@@ -147,9 +148,31 @@
     var ap = D.querySelector("#adv .ph.secp"); if (ap) ap.replaceWith(adWin());
     [].forEach.call(D.querySelectorAll(".steps4, .fgrid, .wgrid, .rgrid, .faq2, .nums2"), function (g) { g.classList.add("l84g"); });
     if (!app.querySelector(".l84rail")) app.appendChild(rail());
+    try { proofs(D.getElementById("faq")); } catch (e) {}
     if ("IntersectionObserver" in window && !RM) { var io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("l84in"); io.unobserve(e.target); } }); }, { rootMargin: "0px 0px -10% 0px" });
       [].forEach.call(D.querySelectorAll(".l84g, .l84code, .l84ad"), function (n) { io.observe(n); }); }
     else [].forEach.call(D.querySelectorAll(".l84g, .l84code, .l84ad"), function (n) { n.classList.add("l84in"); });
+  }
+
+  /* v86: ✅ ASB Rewards ke asli payment proof (naam + amount + screenshot) */
+  var MAIN = "https://asbrewards.online";
+  function proofs(before) {
+    if (!before || D.querySelector(".pp86")) return;
+    var sec = mk("section", "lsec pp86"), inn = mk("div", "in"); sec.appendChild(inn);
+    inn.appendChild(mk("h2", null, L("Asli payment proofs ✅", "Real payment proofs ✅")));
+    var sub = mk("p", "pp86s", L("ASB parivaar ke logon ko bheja gaya paisa — naam aur amount ke saath (UPI / number chhupa hua).", "Money sent to the ASB family — with name and amount (UPI / numbers hidden).")); inn.appendChild(sub);
+    var row = mk("div", "pp86r"); inn.appendChild(row);
+    var ac = mk("div", "pp86a"), a1 = mk("a", "btn pp86b", "📢 " + L("Telegram proof channel", "Telegram proof channel")), a2 = mk("a", "btn ghost pp86b", "📊 " + L("Sab proof dekho", "See all proofs"));
+    a1.href = "https://t.me/+_AFQYKV8UNdjMjFl"; a2.href = MAIN + "/proofs"; a1.target = a2.target = "_blank"; a1.rel = a2.rel = "noopener"; ac.appendChild(a1); ac.appendChild(a2); inn.appendChild(ac);
+    before.parentNode.insertBefore(sec, before);
+    fetch(MAIN + "/api/proofs").then(function (r) { return r.json(); }).then(function (d) {
+      if (!d || !d.items || !d.items.length) { sec.remove(); return; }
+      if (d.channel) a1.href = d.channel;
+      sub.textContent += " · " + "₹" + Math.round((d.total_p || 0) / 100).toLocaleString("en-IN") + " · " + d.n + " payments";
+      d.items.slice(0, 12).forEach(function (it) { var c = mk("div", "pp86c"), im = mk("div", "pp86i"), rs = "₹" + ((it.a || 0) / 100).toLocaleString("en-IN");
+        if (it.img) { var i = new Image(); i.loading = "lazy"; i.alt = ""; i.src = MAIN + it.img; im.appendChild(i); } else { im.classList.add("rc"); im.appendChild(mk("b", null, "✅")); im.appendChild(mk("span", null, rs)); }
+        c.appendChild(im); c.appendChild(mk("b", null, it.n)); c.appendChild(mk("em", null, rs + (it.m ? " · " + it.m : ""))); row.appendChild(c); });
+    }).catch(function () { sec.remove(); });
   }
 
   function tick() { try { shell(); } catch (e) {} try { landing(); } catch (e) {} }
@@ -174,6 +197,12 @@
   ".s84ft{margin-top:auto!important;padding-top:10px;border-top:1px solid var(--bd);display:flex;gap:6px}" +
   ".s84 .side .s84ft button{display:block!important;width:auto!important;flex:1!important;text-align:center!important;border:0;padding:9px 10px!important;border-radius:11px;background:var(--s2);color:var(--mu);font-size:.78rem;font-weight:700;white-space:nowrap}.s84ft button:hover{color:var(--tx)}.s84out:hover{color:var(--re)!important}" +
   ".s84bg,.s84tab{display:none}" +
+  ".s84 .side .s84pp{margin-top:10px!important;border:1px dashed var(--bd)!important;border-radius:12px!important;padding:10px 12px!important;color:var(--gr)!important;font-weight:800!important;background:none!important;width:100%;text-align:left}" +
+  "html.s84min .side .s84pp{font-size:0!important;text-align:center}html.s84min .side .s84pp::before{content:'✅';font-size:1rem}" +
+  ".pp86s{color:var(--mu);margin:-4px 0 14px}.pp86r{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px;scrollbar-width:none}.pp86r::-webkit-scrollbar{display:none}" +
+  ".pp86c{flex:0 0 130px;scroll-snap-align:start;display:flex;flex-direction:column;gap:2px;min-width:0}.pp86i{width:130px;height:182px;border-radius:16px;overflow:hidden;background:var(--s2);border:1px solid var(--bd);display:grid;place-items:center}" +
+  ".pp86i img{width:100%;height:100%;object-fit:cover;object-position:top}.pp86i.rc{background:linear-gradient(160deg,#22c55e,#15803d);color:#fff;align-content:center;gap:4px}.pp86i.rc b{font-size:1.6rem}.pp86i.rc span{font-weight:900}" +
+  ".pp86c>b{font-size:.82rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pp86c>em{font-style:normal;font-size:.74rem;font-weight:800;color:var(--gr)}.pp86a{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}.pp86a .btn{width:auto}" +
   /* rail (chhota) — sirf desktop */
   "@media (min-width:901px){html.s84min .side{width:80px}html.s84min .side>button{font-size:0;justify-content:center;padding:8px}html.s84min .side>button i{font-size:1rem}" +
   "html.s84min .side>h6{font-size:0;margin:10px 18px;height:1px;background:var(--bd)}html.s84min .s84u{justify-content:center;padding:8px}html.s84min .s84w,html.s84min .s84wd{display:none}" +
