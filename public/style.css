@@ -465,3 +465,53 @@ body{font-size:1rem;line-height:1.55}
 /* + button content ko na dhake */
 #main,.shell main{padding-bottom:96px}
 .calc *:not(.lbtn):not(input){color:inherit}.calc small,.calc .mu{color:#cfc7f7!important}
+/* v88 (Asad): sidebar naya + login captcha/tick + chhote screen par double link-box jaisa demo nahi — Copyright by - @asbhaibsr */
+.drawer{display:block!important;visibility:hidden;background:rgba(6,4,20,0);transition:background .3s,visibility 0s .35s;-webkit-backdrop-filter:blur(0);backdrop-filter:blur(0)}
+.drawer.on{visibility:visible;background:rgba(6,4,20,.62);transition:background .3s;-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+.drawer .pane{width:min(330px,88vw)!important;padding:16px 14px calc(16px + env(safe-area-inset-bottom))!important;border-right:1px solid rgba(179,155,255,.22)!important;
+background:radial-gradient(120% 60% at 0% 0%,rgba(124,77,255,.35),transparent 60%),radial-gradient(90% 50% at 100% 100%,rgba(233,76,168,.18),transparent 60%),linear-gradient(180deg,#171338,#0d0b22)!important;
+transform:translateX(-104%);transition:transform .42s cubic-bezier(.2,.9,.25,1);box-shadow:18px 0 50px rgba(0,0,0,.55);display:flex;flex-direction:column;gap:10px;color:#eceaff}
+.drawer.on .pane{transform:none}
+.d88h{display:flex;align-items:center;justify-content:space-between;gap:10px}.d88h .lg{color:#fff}
+.d88x{width:38px;height:38px;border-radius:12px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:#fff;font-size:15px}
+.d88tag{margin:0;font-size:.82rem;color:#b9b3e8}
+.d88cta{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.d88b{display:flex;align-items:center;justify-content:center;gap:6px;min-height:48px;border-radius:14px;font-weight:800;font-size:.92rem;text-decoration:none;color:#fff!important;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.07)}
+.d88b.pri{border:0;background:linear-gradient(135deg,#7c4dff,#e94ca8);box-shadow:0 10px 24px -10px rgba(233,76,168,.8)}.d88b i{font-style:normal}
+.d88s{margin:6px 2px 0;font-size:.7rem;font-weight:800;letter-spacing:.04em;color:#8f89c4}
+.d88g{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.d88t{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-height:86px;padding:11px 12px;border-radius:16px;text-align:left;color:#fff;cursor:pointer;
+border:1px solid rgba(255,255,255,.1);background:linear-gradient(160deg,rgba(255,255,255,.09),rgba(255,255,255,.025));overflow:hidden;transition:transform .15s}
+.d88t:active,.d88r:active,.d88b:active{transform:scale(.96)}
+.d88t i{font-style:normal;font-size:1.45rem;line-height:1;display:inline-block}.d88t b{font-size:.95rem}.d88t small{font-size:.7rem;color:#aaa4d8;line-height:1.2}
+.d88t::after{content:"";position:absolute;inset:auto -20% -60% auto;width:90px;height:90px;border-radius:50%;background:radial-gradient(circle,rgba(124,77,255,.4),transparent 70%)}
+.d88l{display:flex;flex-direction:column;gap:6px}
+.d88r{display:flex;align-items:center;gap:12px;width:100%;padding:10px 12px;border-radius:14px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.04);color:#fff;text-align:left;cursor:pointer;transition:transform .15s}
+.d88r i{font-style:normal;width:36px;height:36px;flex:none;border-radius:11px;display:grid;place-items:center;background:rgba(124,77,255,.22);font-size:1.05rem}
+.d88r span{flex:1;min-width:0;display:flex;flex-direction:column}.d88r b{font-size:.9rem}.d88r small{font-size:.7rem;color:#9d99c9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.d88r em{font-style:normal;color:#8f89c4;font-size:1.1rem}.d88r.gr i{background:rgba(34,197,94,.22)}.d88r.gr b{color:#4ade80}
+.drawer .drt{margin-top:auto;display:flex;gap:8px}
+.drawer.on .d88h,.drawer.on .d88tag,.drawer.on .d88cta,.drawer.on .d88s,.drawer.on .d88t,.drawer.on .d88r,.drawer.on .drt{animation:d88in .55s cubic-bezier(.3,1.3,.5,1) both}
+.drawer.on .d88cta{animation-delay:.08s}.drawer.on .d88t{animation-delay:calc(.14s + var(--d,0)*.05s)}.drawer.on .d88r{animation-delay:.42s}.drawer.on .d88r+.d88r{animation-delay:.48s}.drawer.on .d88r+.d88r+.d88r{animation-delay:.54s}
+.drawer.on .d88t i{animation:d88f 3s ease-in-out infinite;animation-delay:calc(var(--d,0)*-.5s)}
+@keyframes d88in{from{opacity:0;transform:translateX(-36px) scale(.94)}}@keyframes d88f{50%{transform:translateY(-3px) rotate(-6deg)}}
+html.lt .drawer .pane,body.lt .drawer .pane{color:#eceaff}
+/* login: captcha + tick */
+.c88{margin:12px 0 6px;padding:12px;border-radius:16px;border:1px solid rgba(179,155,255,.28);background:rgba(124,77,255,.08)}
+.c88r{display:flex;align-items:center;gap:8px}.c88cv{width:128px;height:46px;border-radius:12px;flex:none;background:#f4f0ff}
+.c88in{flex:1;min-width:0;height:46px!important;margin:0!important;font:800 18px/1 ui-monospace,monospace!important;letter-spacing:.22em;text-transform:uppercase;text-align:center}
+.c88rf{width:46px;height:46px;border-radius:12px;border:1px solid var(--bd,#2a2750);background:rgba(255,255,255,.06);font-size:18px;flex:none;color:inherit}
+.c88m{display:block;margin:6px 2px 8px;font-size:.74rem;opacity:.75}.c88.ok .c88in{border-color:#22c55e!important;box-shadow:0 0 0 3px rgba(34,197,94,.25)}.c88.ok .c88m{color:#22c55e;opacity:1}
+.t88{display:flex;align-items:flex-start;gap:10px;font-size:.8rem;line-height:1.4;cursor:pointer}.t88 input{position:absolute;opacity:0;width:1px;height:1px}
+.t88b{flex:none;width:22px;height:22px;border-radius:7px;border:2px solid #b39bff;display:grid;place-items:center;transition:background .2s,transform .2s}
+.t88 input:checked+.t88b{background:#22c55e;border-color:#22c55e;transform:scale(1.08)}.t88 input:checked+.t88b::after{content:"✓";color:#fff;font-weight:900;font-size:14px}
+.t88 a{color:#b39bff;font-weight:800}
+.gwrap{position:relative}.gwrap>.g88blk{display:none;position:absolute;inset:0;z-index:5;cursor:pointer}.gwrap.lk88>.g88blk{display:block}.gwrap.lk88{opacity:.55;filter:saturate(.6)}
+.shk88{animation:shk88 .42s}@keyframes shk88{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
+/* login page: cheezein udkar aati hain */
+.acard>*{animation:a88 .6s cubic-bezier(.3,1.3,.5,1) both}.acard>*:nth-child(2){animation-delay:.06s}.acard>*:nth-child(3){animation-delay:.12s}.acard>*:nth-child(4){animation-delay:.18s}
+.acard>*:nth-child(5){animation-delay:.24s}.acard>*:nth-child(6){animation-delay:.3s}.acard>*:nth-child(7){animation-delay:.36s}.acard>*:nth-child(n+8){animation-delay:.42s}
+.authx .aside{animation:a88s .8s cubic-bezier(.2,.9,.25,1) both}.authx .lgp img{animation:a88f 4s ease-in-out infinite}
+@keyframes a88{from{opacity:0;transform:translateY(26px) scale(.96)}}@keyframes a88s{from{opacity:0;transform:translateX(-40px) rotate(-2deg)}}@keyframes a88f{50%{transform:translateY(-8px)}}
+@media (max-width:760px){.l84v{display:none!important}}
+@media (prefers-reduced-motion:reduce){.drawer .pane,.drawer.on *,.acard>*,.authx .aside,.authx .lgp img{animation:none!important;transition:none!important}}

@@ -141,10 +141,18 @@
     var dr = h("div", { class: "drawer" }), pane = h("div", { class: "pane" }); dr.appendChild(pane);
     dr.addEventListener("click", function (e) { if (e.target === dr) dr.classList.remove("on"); });
     var NAVL = [["Kamai", "#rates"], ["Kaise", "#how"], ["Publisher", "#pub"], ["Advertiser", "#adv"], ["API", "#ways"], ["FAQ", "#faq"]];
-    add(pane, [logoEl(), h("p", { class: "mu sm" }, "Link chhota karo. Share karo. Kamao."),
-      NAVL.map(function (x) { return linkBtn(x[0], function () { dr.classList.remove("on"); go(x[1]); }); }),
-      linkBtn("🔐 Login", function () { location.hash = "#/login"; }), linkBtn("✨ Free account", function () { location.hash = "#/signup"; }),
-      linkBtn("❓ Help Center", function () { location.href = "/help"; }), linkBtn("✉️ Contact", function () { location.href = "/contact"; }), linkBtn("⬅ ASB Rewards", backMain),
+    /* v88 (Asad): sidebar naya — upar 2 bade button, beech me icon wale tiles, neeche madad ki list; khulte hi sab ek-ek karke udte aate hain */
+    var NAVI = { Kamai: ["💰", "Kitna milta hai"], Kaise: ["🧭", "3 aasan step"], Publisher: ["🌐", "Website par lagao"], Advertiser: ["📢", "Apna ad chalao"], API: ["🧩", "Bot aur API"], FAQ: ["💬", "Zaroori sawaal"] };
+    function dRow(ic, t, sub, fn, cls) { return h("button", { type: "button", class: "d88r " + (cls || ""), on: { click: fn } }, h("i", null, ic), h("span", null, h("b", null, t), sub ? h("small", null, sub) : null), h("em", null, "›")); }
+    add(pane, [h("div", { class: "d88h" }, logoEl(), h("button", { type: "button", class: "d88x", "aria-label": "Band karo", on: { click: function () { dr.classList.remove("on"); } } }, "✕")),
+      h("p", { class: "d88tag" }, "Link chhota karo. Share karo. Kamao. 💸"),
+      h("div", { class: "d88cta" }, h("a", { class: "d88b pri", href: "#/signup" }, h("i", null, "✨"), "Free account"), h("a", { class: "d88b", href: "#/login" }, h("i", null, "🔐"), "Login")),
+      h("p", { class: "d88s" }, "Menu"),
+      h("div", { class: "d88g" }, NAVL.map(function (x, i) { var m = NAVI[x[0]] || ["•", ""]; return h("button", { type: "button", class: "d88t", style: "--d:" + i, on: { click: function () { dr.classList.remove("on"); go(x[1]); } } }, h("i", null, m[0]), h("b", null, x[0]), h("small", null, m[1])); })),
+      h("p", { class: "d88s" }, "Madad aur baaki"),
+      h("div", { class: "d88l" }, dRow("✅", "Payment proofs", "Asli payment ke screenshot", function () { window.open(MAIN_SITE.replace(/\/$/, "") + "/proofs", "_blank", "noopener"); }, "gr"),
+        dRow("❓", "Help Center", "Har sawaal ka jawab", function () { location.href = "/help"; }), dRow("✉️", "Contact", "Team se baat karo", function () { location.href = "/contact"; }),
+        dRow("🎁", "ASB Rewards", "Roz bonus, drop, giveaway", backMain)),
       h("div", { class: "drt" }, X.themeCtl ? X.themeCtl() : null, X.langCtl ? X.langCtl() : null)]);
     var nav = h("header", { class: "lnav" }, h("div", { class: "in" },
       h("button", { class: "icb mob", "aria-label": "Menu", on: { click: function () { dr.classList.add("on"); } } }, "☰"), logoEl(),
@@ -269,10 +277,10 @@
     fetch("/api/stats").then(function (r) { return r.json(); }).then(function (s) {
       if (!s || !s.ok) return; n1.textContent = num(s.views) + "+"; n2.textContent = num(s.links != null ? s.links : s.posts) + "+"; n3.textContent = num(s.creators) + "+";
       if (s.ptsPerUsd) PPU = s.ptsPerUsd;
-      var s1 = s.short1000Usd != null ? s.short1000Usd : s.per1000Usd; RATE = +s1 || 2; calc();
+      var s1 = s.short1000Usd != null ? s.short1000Usd : s.per1000Usd; if (!(+s1 > 0)) s1 = RATE || 2; RATE = +s1 || 2; calc();   /* v88: "$undefined" kabhi nahi */
       rateTxt.textContent = "$" + s1; rv.textContent = "$" + s1; rp.textContent = "per 1,000 asli visits · " + num(Math.round(s1 * PPU)) + " pts";
-      rref.textContent = s.refPct + "%"; rmin.textContent = "$" + s.minWithdrawUsd;
-      [].forEach.call(document.querySelectorAll("[data-min2]"), function (x) { x.previousSibling.textContent = "$" + s.minWithdrawUsd; });
+      if (s.refPct != null) rref.textContent = s.refPct + "%"; if (s.minWithdrawUsd != null) rmin.textContent = "$" + s.minWithdrawUsd;
+      if (s.minWithdrawUsd != null) [].forEach.call(document.querySelectorAll("[data-min2]"), function (x) { x.previousSibling.textContent = "$" + s.minWithdrawUsd; });
       if (s.advCpm) [].forEach.call(document.querySelectorAll("[data-cpm]"), function (x) { x.textContent = "$" + s.advCpm; });
       if (s.advMin) [].forEach.call(document.querySelectorAll("[data-advmin]"), function (x) { x.textContent = "$" + s.advMin; });
     }).catch(function () {});
@@ -339,7 +347,28 @@
         err, btn]) || emw,
       h("p", { class: "center mu sm alt2" }, mode === "signup" ? "Pehle se account hai? " : "Naya ho? ", h("a", { href: mode === "signup" ? "#/login" : "#/signup" }, mode === "signup" ? "Login karo" : "Free account banao")));
     btn.style.marginTop = "16px";
+    /* v88 (Asad): har login par captcha code + "sharten padh li" tick — Google, email dono ke liye */
+    var C88 = "ABCDEFGHJKMNPQRSTUVWXYZ23456789", cCode = "", cOk = false;
+    var cCv = h("canvas", { class: "c88cv", width: "256", height: "92", "aria-label": "Captcha code" }), cIn = h("input", { class: "inp c88in", maxlength: "5", autocomplete: "off", placeholder: "CODE", "aria-label": "Upar wala code" }),
+      cRf = h("button", { type: "button", class: "c88rf", "aria-label": "Naya code", on: { click: function () { cDraw(); } } }, "🔄"), cMsg = h("small", { class: "c88m" }, "Upar wala code likho — robot nahi ho");
+    var tick = h("input", { type: "checkbox", id: "agr88" }), tickL = h("label", { class: "t88", for: "agr88" }, tick, h("span", { class: "t88b" }), h("span", null, "Main 18+ hu aur maine ", h("a", { href: "/terms", target: "_blank" }, "Terms"), ", ", h("a", { href: "/privacy", target: "_blank" }, "Privacy"), " aur rules padh liye — sab maanta / maanti hu."));
+    var capW = h("div", { class: "c88" }, h("div", { class: "c88r" }, cCv, cIn, cRf), cMsg, tickL);
+    function cDraw() { cCode = ""; for (var i = 0; i < 5; i++) cCode += C88.charAt((Math.random() * C88.length) | 0); var x = cCv.getContext("2d"); if (!x) { cOk = true; return; }
+      var g = x.createLinearGradient(0, 0, 256, 92); g.addColorStop(0, "#f3eeff"); g.addColorStop(1, "#fff4d6"); x.fillStyle = g; x.fillRect(0, 0, 256, 92);
+      for (var k = 0; k < 7; k++) { x.strokeStyle = "hsla(" + ((Math.random() * 360) | 0) + ",70%,55%,.55)"; x.lineWidth = 1.5 + Math.random() * 2; x.beginPath(); x.moveTo(Math.random() * 256, Math.random() * 92); x.bezierCurveTo(Math.random() * 256, Math.random() * 92, Math.random() * 256, Math.random() * 92, Math.random() * 256, Math.random() * 92); x.stroke(); }
+      for (var j = 0; j < 5; j++) { x.save(); x.translate(28 + j * 48, 58 + (Math.random() * 14 - 7)); x.rotate((Math.random() - .5) * .6); x.font = "900 " + (40 + ((Math.random() * 8) | 0)) + "px Arial,sans-serif"; x.fillStyle = "hsl(" + (250 + ((Math.random() * 80) | 0)) + ",60%,30%)"; x.fillText(cCode.charAt(j), -14, 0); x.restore(); }
+      cIn.value = ""; cOk = false; capW.classList.remove("ok"); cMsg.textContent = "Upar wala code likho — robot nahi ho"; upd88(); }
+    cIn.addEventListener("input", function () { cIn.value = cIn.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 5); cOk = cIn.value === cCode; capW.classList.toggle("ok", cOk);
+      cMsg.textContent = cOk ? "✅ Sahi! Ab tick karo aur aage badho" : (cIn.value.length === 5 ? "❌ Galat code — dobara likho" : "Upar wala code likho — robot nahi ho"); upd88(); });
+    tick.addEventListener("change", upd88);
+    if (gw.parentNode) gw.parentNode.insertBefore(capW, gw); else form.appendChild(capW);
+    function ready88() { return cOk && tick.checked; }
+    function upd88() { gw.classList.toggle("lk88", !ready88()); }
+    function warn88() { var t = !cOk ? capW.querySelector(".c88r") : tickL; t.classList.remove("shk88"); void t.offsetWidth; t.classList.add("shk88"); toast(!cOk ? "🔐 Pehle captcha code bharo" : "☑️ Pehle tick karo — sharten padh li"); if (!cOk) cIn.focus(); }
+    var gBlk = h("div", { class: "g88blk", on: { click: function (e) { e.preventDefault(); e.stopPropagation(); warn88(); } } });
+    gw.appendChild(gBlk); gw.addEventListener("click", function (e) { if (!ready88()) { e.preventDefault(); e.stopPropagation(); warn88(); } }, true);
     function go_() {
+      if (!ready88()) { warn88(); return; }
       err.textContent = ""; btn.disabled = true;
       var body = { email: em_.value.trim(), password: pw.value, ownerId: owner() }; if (!c2w.hidden) body.code = c2.value.trim();
       if (mode === "signup") { body.name = nm.value.trim(); body.agree = true; try { body.ref = localStorage.getItem(REF_KEY) || ""; } catch (e) {} }
@@ -356,6 +385,7 @@
       h("div", { class: "asx" }, h("h2", null, "Link chhota karo, ", h("span", { class: "gt" }, "har visit par kamao")),
         h("ul", { class: "ck" }, h("li", null, "Visitor ko sirf 1 page — zyada visits poore"), h("li", null, "Website, Telegram bot aur API"), h("li", null, "UPI, wallet, Bank, USDT me payout"), h("li", null, "Naqli click nahi ginte — saaf kamai"))));
     add(app, [nav, h("div", { class: "authx", id: "main" }, side, h("div", { class: "aform" }, form, h("p", { class: "center mu sm" }, h("a", { href: MAIN_SITE }, "⬅ ASB Rewards"))))]);
+    cDraw();
     if (!emw.hidden) (mode === "signup" ? nm : em_).focus();
   }
 

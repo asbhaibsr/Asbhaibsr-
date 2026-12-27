@@ -60,6 +60,8 @@ function createApp(store, cfg) {
   const edgeOk = (req) => !EDGE_H || crypto.timingSafeEqual(crypto.createHash("sha256").update(String(req.get("x-asb-edge") || "")).digest(), EDGE_H);
   const ipOf = (req) => pickIp(req.get("x-forwarded-for"), req.socket.remoteAddress, edgeOk(req));
   const ipHash = (req) => S.hash(ipOf(req));
+  /* v88 (Asad): attack / bot se bachao — ek IP se ek minute me bahut zyada /api request = thodi der ruko (Jio/Airtel CGNAT ke liye had badi) */
+  app.use("/api", limiter({ windowMs: 60e3, max: Number(process.env.FLOOD_MAX || 1500), key: (r) => "fl|" + ipOf(r) }));
   const ownerHashOf = (req) => { const o = String(req.get("x-owner-id") || ""); return OWNER_RE.test(o) ? S.hash("own|" + o) : ""; };
   const money = (views) => Math.round((views || 0) * cfg.PAYOUT_PER_VIEW_USD * 1e6) / 1e6;
   const smoney = (v) => Math.round((v || 0) * cfg.SHORT_PER_1000_USD / 1000 * 1e6) / 1e6;     // v50: shortener visit
