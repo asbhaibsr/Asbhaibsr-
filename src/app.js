@@ -91,6 +91,7 @@ function createApp(store, cfg) {
 
   const jsonBody = express.json({ limit: "1200kb" });
   const NT = require("./notify").create(cfg);          // v50.4: Asad ko Telegram par khabar
+  const EW = require("./errwatch").install(NT);       // v73: har chhoti galti Asad ko
   const HUB = {};                                      // v51: bot ke kaam (userMsg / broadcast) — tgbot baad me bharta hai
   const ADMH = { S, jsonBody, ipOf, notify: NT, store, staffRole: () => null, sendTo: (tg, html) => (HUB.userMsg ? HUB.userMsg(tg, html) : Promise.resolve(false)) };
   const ADM = require("./adminsec").mount(app, cfg, ADMH);   // v50.4: admin ka pakka taala (sabse pehle) · v51: roles + audit
@@ -199,6 +200,13 @@ function createApp(store, cfg) {
     res.json({ ok: true, id: p._id, title: p.title || "", hasImage: !!p.hasImage, hasText: !!p.hasText, need: cfg.UNLOCK_SECONDS, createdAt: p.createdAt });
   });
 
+  /* v73: website / dashboard ki JS galti — Asad ko (ek IP se 10/min) */
+  const rlErr = limiter({ windowMs: 60e3, max: 10, key: (r) => "ce|" + ipOf(r) });
+  app.post("/api/cerr", rlErr, jsonBody, (req, res) => {
+    const b = req.body || {}, m = String(b.m || "").replace(/[\u0000-\u001f<>]/g, " ").slice(0, 220);
+    if (m && !/Script error|ResizeObserver|extension|Non-Error promise/i.test(m)) EW.client(m + " · " + String(b.s || "").split("/").pop().slice(0, 60) + ":" + String(b.l || "").slice(0, 8), b.p);
+    res.json({ ok: true });
+  });
   app.post("/api/public/posts/:id/start", rlPublic, jsonBody, async (req, res) => {
     const p = await live(req.params.id); if (!p) return res.status(404).json({ ok: false, error: "not_found" });
     const vid = String((req.body || {}).vid || "");

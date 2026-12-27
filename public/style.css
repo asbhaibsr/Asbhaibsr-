@@ -515,3 +515,10 @@ html.lt .drawer .pane,body.lt .drawer .pane{color:#eceaff}
 @keyframes a88{from{opacity:0;transform:translateY(26px) scale(.96)}}@keyframes a88s{from{opacity:0;transform:translateX(-40px) rotate(-2deg)}}@keyframes a88f{50%{transform:translateY(-8px)}}
 @media (max-width:760px){.l84v{display:none!important}}
 @media (prefers-reduced-motion:reduce){.drawer .pane,.drawer.on *,.acard>*,.authx .aside,.authx .lgp img{animation:none!important;transition:none!important}}
+
+/* v73: sidebar tasveerein */
+.d88t i img{width:34px;height:34px;display:block}.d88r i img{width:26px;height:26px;display:block}.d88b i img{width:22px;height:22px;display:block}
+.d88t i{font-size:0}
+.c88r{display:grid!important;grid-template-columns:minmax(0,1fr) 46px;grid-template-areas:"cv rf" "in in";gap:8px}.c88cv{grid-area:cv;width:100%!important;max-width:220px;height:52px!important}.c88rf{grid-area:rf}
+.c88in{grid-area:in;width:100%!important;height:50px!important;letter-spacing:.18em!important}
+.gsi{display:flex;justify-content:center;max-width:100%;overflow:hidden;border-radius:999px}.gsi iframe{max-width:100%!important}.gwrap{max-width:100%}

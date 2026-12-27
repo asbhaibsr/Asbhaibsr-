@@ -28,7 +28,7 @@ function mount(app, store, cfg, h) {
     next();
   });
   const keyOf = (req) => { const m = /^Bearer\s+([a-f0-9]{40})$/.exec(String(req.get("authorization") || "")); return m ? m[1] : String(req.get("x-api-key") || "").trim(); };
-  const rl = limiter({ windowMs: 60e3, max: 60, key: (r) => "v1|" + short.keyH(keyOf(r) || "x") });
+  const rl = limiter({ windowMs: 60e3, max: Number(process.env.API_V1_RATE || 300), key: (r) => "v1|" + short.keyH(keyOf(r) || "x") });   // v73: bot ki ek key se bahut users — 300/min
   async function auth(req, res, scope) {
     const a = await short.apiAcct(keyOf(req));
     if (!a) { res.status(401).json({ ok: false, error: "invalid_api_key" }); return null; }

@@ -46,12 +46,12 @@ function captchaSvg(ans) {
 }
 function newCaptcha() { let a = ""; const b = crypto.randomBytes(5); for (let i = 0; i < 5; i++) a += CAP_CHARS[b[i] % CAP_CHARS.length]; return a; }
 
-function okUrl(u, selfHosts, blocked) {
+function okUrl(u, selfHosts, blocked, allowSelf) {
   if (typeof u !== "string" || u.length < 8 || u.length > 2000) return "";
   let x; try { x = new URL(u.trim()); } catch (e) { return ""; }
   if (!(x.protocol === "https:" || x.protocol === "http:") || !x.hostname || x.username || x.password) return "";
   const host = x.hostname.toLowerCase().replace(/^www\./, "");
-  if (selfHosts.has(host)) return "";                                     // apne hi short link ka short link nahi (chakkar)
+  if (selfHosts.has(host) && !(allowSelf && allowSelf(host, x))) return "";   // apne hi short link ka short link nahi (chakkar)
   if (/^(localhost|127\.|10\.|192\.168\.|0\.)/.test(host)) return "";
   if (blocked.some((d) => host === d || host.endsWith("." + d))) return "";
   return x.toString();
@@ -67,6 +67,9 @@ function mount(app, store, cfg, h) {
   let API_USE = null;
   let LX = null;                 // v51: linkx (stats, blocklist, password) — app.js jodta hai
   const selfHosts = new Set();
+  /* v73 (Asad): ASB Rewards ka "Inam x2" page (asbrewards.online/sl/…) short ho sake — pehle main site ko bhi "chakkar" maan kar mana ho jaata tha */
+  let mainHost = ""; try { mainHost = cfg.MAIN_APP_URL ? new URL(cfg.MAIN_APP_URL).hostname.toLowerCase().replace(/^www\./, "") : ""; } catch (e) {}
+  const mainSl = (host, x) => !!mainHost && host === mainHost && /^\/sl\/[A-Za-z0-9_-]{20,40}$/.test(x.pathname);
   [cfg.PUBLIC_URL, cfg.MAIN_APP_URL].concat(cfg.SELF_EXTRA || []).forEach((u) => { try { if (u) selfHosts.add(new URL(u).hostname.toLowerCase().replace(/^www\./, "")); } catch (e) {} });
   const baseOf = (req) => {
     if (cfg.PUBLIC_URL) return cfg.PUBLIC_URL;
@@ -205,7 +208,7 @@ function mount(app, store, cfg, h) {
   }
   const lhOf = (u) => crypto.createHash("sha1").update(u).digest("base64url").slice(0, 12);
   async function createLink(acct, b, req) {
-    const url = okUrl(String(b.url || ""), selfHosts, cfg.SHORT_BLOCK_DOMAINS);
+    const url = okUrl(String(b.url || ""), selfHosts, cfg.SHORT_BLOCK_DOMAINS, mainSl);
     if (!url) return { error: "bad_url" };
     const lh = lhOf(url);
     const alias = String(b.alias || "").trim();
