@@ -19,7 +19,6 @@ const archive = require("./archive");
 
 const CODE_RE = /^[A-Za-z0-9_-]{6,32}$/;
 const RESERVED = new Set(["api", "health", "img", "admin", "terms", "go", "app", "style", "favicon", "index", "login", "signup", "dash", "links", "create", "privacy", "disclaimer", "help", "contact", "report", "about", "blog", "pages", "status", "support", "register", "dashboard"]);
-const CAP_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const DAY = 86400000;
 const BOT_UA = /bot|crawl|spider|slurp|curl|wget|python|httpclient|okhttp|java\/|go-http|headless|phantom|puppeteer|playwright|selenium|preview|facebookexternalhit|whatsapp|telegram/i;
 const REASONS = { piracy: "Copyright / piracy", adult: "18+ / adult", scam: "Scam / fraud", malware: "Virus / galat app", other: "Kuch aur" };
@@ -27,24 +26,54 @@ const REASONS = { piracy: "Copyright / piracy", adult: "18+ / adult", scam: "Sca
 const esc = (v) => String(v || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const rnd = (a, b) => a + Math.random() * (b - a);
 
-/* captcha: 5 akshar ka chhota SVG (koi bahar ki service / library nahi — CPU par halka) */
-function captchaSvg(ans) {
-  const W = 190, H = 62, cols = ["#1d4ed8", "#b91c1c", "#047857", "#7c3aed", "#b45309", "#0f766e"];
+/* v75 (Asad): captcha = chhota sawaal (a + b ya a − b) — "4D" sone ke ank.
+   Ank <text> nahi, SVG path se bante hain (har baar thoda tedha / hila hua) taaki seedha padh kar bot na nikle.
+   3D: har ank ke peeche 5 parat (gehra → halka) + upar sone ki chamak. CPU par halka, koi library / bahar ki service nahi. */
+const GL = {
+  "0": "M5 1C9 1 9.5 4 9.5 8C9.5 12 9 15 5 15C1 15 .5 12 .5 8C.5 4 1 1 5 1Z",
+  "1": "M2.5 4L6 1L6 15M2.5 15L9 15",
+  "2": "M1 4.5C1.5 1.5 4 1 5.5 1C8 1 9.5 2.8 9.5 4.8C9.5 7.5 6 9.5 1 15L9.5 15",
+  "3": "M1.5 2.5C3 1 8.5 .5 8.8 4.2C9 6.8 6.5 7.8 4.5 8C7 8.1 9.5 9.2 9.5 11.6C9.5 15.5 3 15.8 1 13.4",
+  "4": "M7.5 15L7.5 1L.8 11L9.7 11",
+  "5": "M9 1L2 1L1.5 7.3C3.2 6.2 9.5 5.6 9.5 10.6C9.5 15.6 3 15.8 1 13.3",
+  "6": "M8.5 2C7 1 5.5 .8 4.5 1.2C1.5 2.3 .8 6 .8 9.5C.8 13 2.5 15 5 15C8 15 9.5 13 9.5 10.5C9.5 8 7.8 6.5 5.2 6.5C3 6.5 1.4 7.8 .9 9.3",
+  "7": "M.8 1L9.5 1L4 15",
+  "8": "M5 8C2 8 1 6 1 4.5C1 2.2 2.8 1 5 1C7.2 1 9 2.2 9 4.5C9 6 8 8 5 8C1.8 8 .6 10 .6 11.8C.6 14 2.6 15 5 15C7.4 15 9.4 14 9.4 11.8C9.4 10 8.2 8 5 8Z",
+  "9": "M9.1 6.7C8.6 8.2 7 9.5 4.8 9.5C2.2 9.5 .5 8 .5 5.5C.5 3 2 1 5 1C7.5 1 9.2 3 9.2 6.5C9.2 10 8.5 13.7 5.5 14.8C4.5 15.2 3 15 1.5 14",
+  "+": "M5 4L5 12M1 8L9 8", "-": "M1 8L9 8", "=": "M1 6L9 6M1 10.5L9 10.5",
+  "?": "M1.5 4.2C1.8 1.8 3.5 1 5 1C7.3 1 9 2.4 9 4.5C9 7 5.2 7.6 5.2 10.5M5.2 14.6L5.25 14.7",
+};
+/* path ke har ank ko thoda hilao (har sawaal me alag) — aankh ko same, mashine ko har baar naya */
+const jit = (d, a) => d.replace(/-?\d*\.?\d+/g, (n) => (Number(n) + rnd(-a, a)).toFixed(2));
+function captchaSvg(q) {
+  const W = 236, H = 74, id = "g" + crypto.randomBytes(3).toString("hex");
+  const glyphs = String(q).split("");
   let o = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="captcha">` +
-    `<rect width="100%" height="100%" rx="10" fill="#f4f6fb"/>`;
-  for (let i = 0; i < 18; i++) o += `<circle cx="${rnd(0, W).toFixed(1)}" cy="${rnd(0, H).toFixed(1)}" r="${rnd(1, 3).toFixed(1)}" fill="${cols[i % 6]}" opacity=".35"/>`;
-  for (let i = 0; i < 5; i++) o += `<path d="M${rnd(0, 30).toFixed(0)} ${rnd(5, H - 5).toFixed(0)} C ${rnd(40, 80).toFixed(0)} ${rnd(0, H).toFixed(0)}, ${rnd(100, 150).toFixed(0)} ${rnd(0, H).toFixed(0)}, ${rnd(160, W).toFixed(0)} ${rnd(5, H - 5).toFixed(0)}" stroke="${cols[(i + 2) % 6]}" stroke-width="${rnd(1, 2.2).toFixed(1)}" fill="none" opacity=".55"/>`;
-  // asli akshar ulte-seedhe kram me + kuch nakli (lagbhag dikhte nahi) — seedha code padh kar bot na nikle
-  const parts = [...ans].map((ch, i) => {
-    const x = 18 + i * 33 + rnd(-4, 4), y = 42 + rnd(-6, 6), r = rnd(-28, 28);
-    return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" transform="rotate(${r.toFixed(0)} ${x.toFixed(0)} ${(y - 10).toFixed(0)})" font-family="Verdana,Arial,sans-serif" font-size="${rnd(27, 33).toFixed(0)}" font-weight="700" fill="${cols[Math.floor(rnd(0, 6))]}">${ch}</text>`;
+    `<defs><linearGradient id="${id}b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2b1277"/><stop offset="1" stop-color="#120a33"/></linearGradient>` +
+    `<linearGradient id="${id}t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff6c4"/><stop offset=".45" stop-color="#ffd34d"/><stop offset="1" stop-color="#e09a12"/></linearGradient></defs>` +
+    `<rect width="100%" height="100%" rx="14" fill="url(#${id}b)"/>`;
+  for (let i = 0; i < 26; i++) o += `<circle cx="${rnd(0, W).toFixed(1)}" cy="${rnd(0, H).toFixed(1)}" r="${rnd(.6, 2.2).toFixed(1)}" fill="${i % 3 ? "#a78bfa" : "#ffd34d"}" opacity="${rnd(.15, .45).toFixed(2)}"/>`;
+  for (let i = 0; i < 3; i++) o += `<path d="M${rnd(0, 30).toFixed(0)} ${rnd(8, H - 8).toFixed(0)} C ${rnd(50, 90).toFixed(0)} ${rnd(0, H).toFixed(0)}, ${rnd(130, 170).toFixed(0)} ${rnd(0, H).toFixed(0)}, ${rnd(200, W).toFixed(0)} ${rnd(8, H - 8).toFixed(0)}" stroke="#7c5cff" stroke-width="${rnd(1, 2).toFixed(1)}" fill="none" opacity=".45"/>`;
+  const step = (W - 24) / glyphs.length;
+  glyphs.forEach((ch, i) => {
+    const d0 = GL[ch]; if (!d0) return;
+    const mx = Math.min(3.15, step / 10.6), sc = rnd(mx * .9, mx), d = jit(d0, .28), x = 12 + i * step + (step - 10 * sc) / 2 + rnd(-1.5, 1.5), y = (H - 16 * sc) / 2 - 2 + rnd(-3, 3), r = rnd(-14, 14);
+    const g = `transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${r.toFixed(0)} ${(5 * sc).toFixed(1)} ${(8 * sc).toFixed(1)}) scale(${sc.toFixed(2)})"`;
+    let sh = "";                                                              // 3D: neeche se upar parten
+    for (let k = 5; k >= 1; k--) sh += `<path d="${d}" transform="translate(${(k * .32).toFixed(2)} ${(k * .4).toFixed(2)})" stroke="${["#2a1300", "#3e1f00", "#5a3000", "#7a4300", "#9a5a00"][5 - k]}" stroke-width="2.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+    o += `<g ${g}>${sh}<path d="${d}" stroke="url(#${id}t)" stroke-width="2.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>` +
+      `<path d="${d}" transform="translate(-.18 -.22)" stroke="#fffbe6" stroke-opacity=".55" stroke-width=".55" fill="none" stroke-linecap="round"/></g>`;
   });
-  for (let i = 0; i < 4; i++) parts.push(`<text x="${rnd(10, 170).toFixed(1)}" y="${rnd(20, 55).toFixed(1)}" font-family="Verdana,Arial,sans-serif" font-size="${rnd(20, 30).toFixed(0)}" fill="#f4f6fb" fill-opacity="${rnd(0.02, 0.06).toFixed(2)}">${CAP_CHARS[Math.floor(rnd(0, CAP_CHARS.length))]}</text>`);
-  for (let i = parts.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [parts[i], parts[j]] = [parts[j], parts[i]]; }
-  o += parts.join("");
-  return o + `<path d="M5 ${rnd(20, 45).toFixed(0)} Q ${W / 2} ${rnd(0, H).toFixed(0)} ${W - 5} ${rnd(20, 45).toFixed(0)}" stroke="#334155" stroke-width="1.6" fill="none" opacity=".5"/></svg>`;
+  o += `<path d="M6 ${rnd(26, 50).toFixed(0)} Q ${W / 2} ${rnd(0, H).toFixed(0)} ${W - 6} ${rnd(26, 50).toFixed(0)}" stroke="#c4b5fd" stroke-width="1.2" fill="none" opacity=".4"/>`;
+  return o + "</svg>";
 }
-function newCaptcha() { let a = ""; const b = crypto.randomBytes(5); for (let i = 0; i < 5; i++) a += CAP_CHARS[b[i] % CAP_CHARS.length]; return a; }
+/* sawaal: jod (a + b) ya ghatao (a − b), jawab 1..29 */
+function newCaptcha() {
+  const b = crypto.randomBytes(3), plus = b[0] % 2 === 0;
+  let x, y; if (plus) { x = 2 + (b[1] % 17); y = 1 + (b[2] % 9); } else { x = 10 + (b[1] % 11); y = 1 + (b[2] % 9); }
+  const ans = String(plus ? x + y : x - y);
+  return { q: `${x}${plus ? "+" : "-"}${y}=?`, ans };
+}
 
 function okUrl(u, selfHosts, blocked, allowSelf) {
   if (typeof u !== "string" || u.length < 8 || u.length > 2000) return "";
@@ -366,8 +395,10 @@ function mount(app, store, cfg, h) {
   const rlGo = limiter({ windowMs: 60e3, max: 60, key: (r) => "go|" + ipOf(r) });
   const rlSolve = limiter({ windowMs: 60e3, max: 20, key: (r) => "sv|" + ipOf(r) });
   function capPack(code, ip) {
-    const ans = newCaptcha(), n = newId(6), now = Date.now();
-    return { captcha: captchaSvg(ans), token: S.sign({ t: "c", k: code, n, a: S.hash("cap|" + ans + "|" + n), i: ip, s0: now, exp: now + 10 * 60e3 }) };
+    const c = newCaptcha(), ans = c.ans, n = newId(6), now = Date.now();
+    let svg = captchaSvg(c.q);
+    if (process.env.ASB_CAPTCHA_HINT === "1") svg += "<!--a:" + ans + "-->";      // sirf tests me (asli server par kabhi set nahi)
+    return { captcha: svg, kind: "math", token: S.sign({ t: "c", k: code, n, a: S.hash("cap|" + ans + "|" + n), i: ip, s0: now, exp: now + 10 * 60e3 }) };
   }
   app.get("/api/go/:code/start", rlGo, async (req, res) => {
     try {
@@ -387,7 +418,7 @@ function mount(app, store, cfg, h) {
   app.post("/api/go/:code/solve", rlSolve, jsonBody, async (req, res) => {
     const code = String(req.params.code), b = req.body || {}, tk = S.verify(String(b.token || ""));
     if (!tk || tk.t !== "c" || tk.k !== code) return res.status(401).json({ ok: false, error: "expired", ...capPack(code, ipHash(req)) });
-    const ans = String(b.answer || "").toUpperCase().replace(/\s+/g, "").slice(0, 10);
+    const ans = String(b.answer || "").toUpperCase().replace(/\s+/g, "").replace(/^0+(?=\d)/, "").slice(0, 10);
     const a1 = Buffer.from(S.hash("cap|" + ans + "|" + tk.n)), a2 = Buffer.from(String(tk.a));
     let pass = a1.length === a2.length && crypto.timingSafeEqual(a1, a2);
     if (!pass) return res.json({ ok: false, error: "wrong_code", ...capPack(code, ipHash(req)) });

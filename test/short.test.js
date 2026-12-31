@@ -4,6 +4,7 @@
    Bina likhit permission copy / use / bechna mana hai — LICENSE dekho.
    Repo / code chahiye to Telegram par baat karein: https://t.me/asbhaibsr
    ────────────────────────────────────────────────────────────── */
+process.env.ASB_CAPTCHA_HINT = "1";
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { load } = require("../src/config");
@@ -24,8 +25,8 @@ async function boot(over = {}) {
   const T = { authorization: "Bearer " + su.json.token, "x-forwarded-for": "5.5.5.5" };
   return { app, store, server, call, base, T };
 }
-function solveSvg(svg) {      // test me SVG se asli akshar x ke kram me nikalo (nakli wale fill-opacity ke saath hain)
-  return [...svg.matchAll(/<text x="([\d.]+)"[^>]*font-weight="700"[^>]*>([A-Z0-9])<\/text>/g)].map((m) => [Number(m[1]), m[2]]).sort((a, b) => a[0] - b[0]).map((x) => x[1]).join("");
+function solveSvg(svg) {      // v75: captcha ab ginti (path wale ank) — test server jawab chhupi tippani me deta hai
+  const m = /<!--a:(\d+)-->/.exec(svg || ""); return m ? m[1] : "";
 }
 async function visit(call, code, ip, vd, extra = {}) {
   const h = { "x-forwarded-for": ip, ...(extra.headers || {}) };

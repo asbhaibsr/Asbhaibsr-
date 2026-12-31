@@ -1,4 +1,5 @@
 "use strict";
+process.env.ASB_CAPTCHA_HINT = "1";
 /* ──────────────────────────────────────────────────────────────
    Copyright by - @asbhaibsr · All rights reserved.
    Bina likhit permission copy / use / bechna mana hai — LICENSE dekho.
@@ -124,7 +125,7 @@ test("visitor: kai page (min intezaar server bhi check), Monetag multitag, /sw.j
     assert.equal(swt, 'self.options = {\n    "domain": "5gvci.com",\n    "zoneId": 12554491\n}\nself.lary = ""\nimportScripts(\'https://5gvci.com/act/files/service-worker.min.js?r=sw\')\n');
     const h = { "x-forwarded-for": "8.8.1.1" };
     const st = await call("GET", `/api/go/${mk.json.code}/start`, { headers: h });
-    const ans = [...st.json.captcha.matchAll(/<text x="([\d.]+)"[^>]*font-weight="700"[^>]*>([A-Z0-9])<\/text>/g)].map((m) => [Number(m[1]), m[2]]).sort((a, b) => a[0] - b[0]).map((x) => x[1]).join("");
+    const ans = (/<!--a:(\d+)-->/.exec(st.json.captcha) || [])[1] || "";
     await sleep(200);
     const sv = await call("POST", `/api/go/${mk.json.code}/solve`, { body: { token: st.json.token, answer: ans, env: { vd: "ef".repeat(12), wd: false, sw: 390, sh: 844, tz: "Asia/Kolkata" } }, headers: h });
     assert.equal(sv.json.pages, 2); assert.equal(sv.json.wait, 3);

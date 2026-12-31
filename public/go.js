@@ -1,4 +1,4 @@
-/* v50.3 · ASB Links visitor page — page 1: captcha code · page 2..N: thoda intezaar + har page par ASB ka ek feature · aakhri page: asli link. Chhota, bina library. */
+/* v50.3 · ASB Links visitor page — page 1: chhota sawaal (v75: jod / ghatao, 3D tijori) · page 2..N: thoda intezaar + har page par ASB ka ek feature · aakhri page: asli link. Chhota, bina library. */
 /* Copyright by - @asbhaibsr */
 (function () {
   "use strict";
@@ -41,7 +41,32 @@
       .then(function (r) { clearTimeout(tm); return r.json().catch(function () { return { ok: false, error: "server" }; }).then(function (j) { j._st = r.status; return j; }); })
       .catch(function () { clearTimeout(tm); if (tries < 3) return new Promise(function (ok) { setTimeout(ok, 1500); }).then(function () { return call(method, path, body, tries + 1); }); return { ok: false, error: "network" }; });
   }
-  function setCap(svg, tok) { TOKEN = tok || TOKEN; if (svg) $("capimg").src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg); $("ans").value = ""; }
+  function setCap(svg, tok) { TOKEN = tok || TOKEN; if (svg) { $("capimg").src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg); var sc = $("scr"); sc.classList.remove("nq"); void sc.offsetWidth; sc.classList.add("nq"); } $("ans").value = ""; $("ansrow").classList.remove("bad", "ok"); drum(); }
+  /* v75: tijori — jawab ke ghoomne wale ank + 3D number pad (keyboard se bhi chalta hai) */
+  var AT = [].slice.call(document.querySelectorAll("#ansrow .at"));
+  AT.forEach(function (t) { t.querySelector("b").innerHTML = "<s></s>" + "0123456789".split("").map(function (d) { return "<s>" + d + "</s>"; }).join(""); });
+  function drum() { var v = $("ans").value; AT.forEach(function (t, i) { var c = v.charAt(i); t.style.setProperty("--n", c === "" ? 0 : +c + 1); t.classList.toggle("on", i === v.length && !busy); }); }
+  function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} }
+  function keyDn(k) { var b = KEYS[k]; if (!b) return; b.classList.remove("dn"); void b.offsetWidth; b.classList.add("dn"); setTimeout(function () { b.classList.remove("dn"); }, 160); }
+  function press(k) {
+    if (busy) return; var a = $("ans"); $("ansrow").classList.remove("bad");
+    if (k === "ok") { solve(); return; }
+    if (k === "del") a.value = a.value.slice(0, -1); else if (a.value.length < 2) a.value += k; else { buzz(20); return; }
+    $("e1").textContent = ""; buzz(8); drum();
+  }
+  var KEYS = {};
+  "1 2 3 4 5 6 7 8 9 del 0 ok".split(" ").forEach(function (k) {
+    var b = document.createElement("button"); b.type = "button"; b.className = "k" + (k === "ok" ? " kok" : k === "del" ? " kdel" : "");
+    b.textContent = k === "ok" ? "✓" : k === "del" ? "⌫" : k; b.setAttribute("aria-label", k === "ok" ? "Jawab bhejo" : k === "del" ? "Mitao" : k);
+    b.addEventListener("click", function () { keyDn(k); press(k); }); KEYS[k] = b; $("kp").appendChild(b);
+  });
+  document.addEventListener("keydown", function (e) {
+    var tg = e.target || {}; if ($("s1").hidden || e.ctrlKey || e.metaKey || e.altKey || tg === $("ans") || /^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName || "")) return;
+    if (/^[0-9]$/.test(e.key)) { e.preventDefault(); keyDn(e.key); press(e.key); }
+    else if (e.key === "Backspace") { e.preventDefault(); keyDn("del"); press("del"); }
+    else if (e.key === "Enter" && (tg === document.body || tg === document.documentElement)) { e.preventDefault(); keyDn("ok"); press("ok"); }
+  });
+  function fAns() { try { if (!(window.matchMedia && matchMedia("(pointer:coarse)").matches)) $("ans").focus({ preventScroll: true }); } catch (e) {} }
   var STAGE = 0;          // v56: 0 = "link ready" card, 1 = captcha, 2 = intezaar
   function fail(msg) { if (P === 1 && STAGE === 0) { $("rdt").textContent = msg; $("go0").hidden = true; [].forEach.call(document.querySelectorAll(".rdok,.rdp,.chips,.rdic"), function (x) { x.hidden = true; }); } $("ttl").textContent = msg; $("e1").textContent = ""; $("go1").disabled = true; $("ans").disabled = true; $("newcap").disabled = true; [].forEach.call(document.querySelectorAll(".cap,.f,#ans"), function (x) { x.hidden = true; }); }
 
@@ -63,7 +88,7 @@
       setCap(r.captcha, r.token); $("go1").disabled = false; $("spw").hidden = true;
       if (P === 1 && STAGE === 0) { $("ready").hidden = false; if (r.title) $("rdt").textContent = "🔗 " + r.title; $("go0").disabled = false; $("go0").textContent = "🔗 Continue to Link ➜"; $("go0").classList.add("go"); return; }
       $("s1").hidden = false;
-      try { $("ans").focus({ preventScroll: true }); } catch (e) {}
+      fAns();
     });
   }
   /* v51: password wala link */
@@ -75,18 +100,19 @@
   $("gopw").addEventListener("click", function () { var v = $("pwi").value; if (!v) { $("epw").textContent = "Password likho"; return; } LPW = v; start(); });
   $("pwi").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); $("gopw").click(); } });
   function solve() {
-    if (busy) return; var a = $("ans").value.replace(/\s+/g, "").toUpperCase();
-    if (a.length < 5) { $("e1").textContent = "Poora code likho (5 akshar)"; return; }
-    busy = true; $("go1").disabled = true; $("e1").textContent = "";
+    if (busy) return; var a = $("ans").value.replace(/\D+/g, "");
+    if (!a) { $("e1").textContent = "Pehle jawab likho"; $("ansrow").classList.remove("bad"); void $("ansrow").offsetWidth; $("ansrow").classList.add("bad"); buzz(30); return; }
+    busy = true; $("go1").disabled = true; $("e1").textContent = ""; drum();
     call("POST", "/api/go/" + encodeURIComponent(code) + "/solve", { token: TOKEN, answer: a, env: env() }).then(function (r) {
       busy = false; $("go1").disabled = false;
       if (r && r.ok) {
-        sfx(true); TOKEN = r.token; PAGES = r.pages || PAGES; PW = r.pw || PW;
-        if (PAGES > 1) { save({ t: TOKEN, exp: Date.now() + 25 * 60e3 }); $("go1").disabled = true; $("go1").textContent = "✅ Sahi! Agla step khul raha hai…"; location.href = pageUrl(2); return; }
-        step2(r.wait || WAIT); return;
+        sfx(true); buzz([12, 40, 18]); TOKEN = r.token; PAGES = r.pages || PAGES; PW = r.pw || PW; $("ansrow").classList.add("ok"); busy = true;
+        if (PAGES > 1) { save({ t: TOKEN, exp: Date.now() + 25 * 60e3 }); $("go1").disabled = true; $("go1").textContent = "✅ Sahi! Agla step khul raha hai…"; setTimeout(function () { location.href = pageUrl(2); }, 650); return; }
+        var w2 = r.wait || WAIT; setTimeout(function () { busy = false; step2(w2); }, 650); return;
       }
-      sfx(false); if (r && r.captcha) setCap(r.captcha, r.token);
-      $("e1").textContent = r && r.error === "wrong_code" ? "❌ Code galat hai — naya code likho" : r && r.error === "expired" ? "⏳ Code purana ho gaya — naya code likho" : r && r.error === "too_many_requests" ? "⏳ Bahut zyada try — thoda ruko" : "📶 Dikkat hui — dobara try karo";
+      sfx(false); buzz([30, 50, 30]);
+      if (r && r.captcha) { busy = true; TOKEN = r.token || TOKEN; $("ansrow").classList.add("bad"); setTimeout(function () { busy = false; setCap(r.captcha, r.token); }, 700); }
+      $("e1").textContent = r && r.error === "wrong_code" ? "❌ Galat jawab — naya sawaal hal karo" : r && r.error === "expired" ? "⏳ Sawaal purana ho gaya — naya sawaal hal karo" : r && r.error === "too_many_requests" ? "⏳ Bahut zyada try — thoda ruko" : "📶 Dikkat hui — dobara try karo";
     });
   }
   function step2(w) {
@@ -97,7 +123,7 @@
       var left = Math.max(0, end - Date.now()); $("sec").textContent = Math.ceil(left / 1000);
       arc.style.strokeDashoffset = String(L * (left / (w * 1000)));
       if (left > 0) { setTimeout(tick, 250); return; }
-      $("sec").textContent = "✓"; sfx(true); $("go2").disabled = false; $("go2").classList.add("go");
+      $("sec").textContent = "✓"; try { $("sec").parentNode.classList.add("ok75"); } catch (e) {} sfx(true); $("go2").disabled = false; $("go2").classList.add("go");
       if (P < PAGES) { $("go2").textContent = "➡ Aage badho · Step " + (P + 1) + " / " + PAGES; $("s2t").textContent = "Bas " + (PAGES - P) + " step aur — phir aapka link khulega."; }
       else { $("go2").textContent = "Continue ➜"; $("s2t").textContent = "Link taiyaar hai — Continue dabao."; }
     })();
@@ -201,8 +227,8 @@
 
   $("go1").addEventListener("click", solve);
   $("ans").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); solve(); } });
-  $("ans").addEventListener("input", function () { var v = $("ans").value.toUpperCase().replace(/[^A-Z0-9]/g, ""); if (v !== $("ans").value) $("ans").value = v; });
-  $("newcap").addEventListener("click", function () { start(true); });
+  $("ans").addEventListener("input", function () { var v = $("ans").value.replace(/\D+/g, "").slice(0, 2); if (v !== $("ans").value) $("ans").value = v; $("ansrow").classList.remove("bad"); drum(); });
+  $("newcap").addEventListener("click", function () { var b = $("newcap"); b.classList.remove("spin"); void b.offsetWidth; b.classList.add("spin"); start(true); });
   $("go2").addEventListener("click", next);
   steps(); tour(); $("r1").textContent = "$" + (CFG.rate || 2);
   if (P === 1) {          // v56: pehle chetavni popup -> "Link ready" (Continue) -> captcha -> intezaar -> link
@@ -210,7 +236,7 @@
     $("bwok").addEventListener("click", function () { $("bwc").hidden = true; try { $("go0").focus({ preventScroll: true }); } catch (e) {} });
     $("go0").addEventListener("click", function () {
       if ($("go0").disabled) return; STAGE = 1; sfx(true); $("ready").hidden = true; $("s1").hidden = false; $("s1").classList.add("pop");
-      try { $("s1").scrollIntoView({ behavior: "smooth", block: "center" }); $("ans").focus({ preventScroll: true }); } catch (e) {}
+      try { $("s1").scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) {} fAns();
     });
     start();
   }

@@ -9,9 +9,9 @@
 <meta name="robots" content="noindex">
 <title>ASB Links — aapka link taiyaar hai</title>
 <meta property="og:title" content="🔗 ASB Links — link kholne ke liye tap karo">
-<meta property="og:description" content="Ek chhota code likho aur aapka link khul jayega.">
+<meta property="og:description" content="Ek chhota sawaal hal karo aur aapka link khul jayega.">
 <link rel="icon" href="/favicon-48.png" sizes="48x48" type="image/png"><link rel="icon" href="/favicon-96.png" sizes="96x96" type="image/png"><link rel="apple-touch-icon" href="/favicon-192.png"><link rel="icon" href="/favicon.svg?v=88" type="image/svg+xml">
-<link rel="stylesheet" href="/go.css?v=56">
+<link rel="stylesheet" href="/go.css?v=57">
 </head>
 <body>
 <div class="sky" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -59,10 +59,14 @@
   <section class="card step" id="s1" aria-live="polite" hidden>
     <p class="kick" id="k1">Step 1</p>
     <h1 id="ttl">Aapka link taiyaar ho raha hai</h1>
-    <p class="mu">Link kholne ke liye neeche dikh raha <b>code</b> likho. Ye sirf ye dekhne ke liye hai ki aap insaan ho, robot nahi.</p>
-    <div class="cap"><img id="capimg" alt="Captcha code" width="190" height="62"><button type="button" class="ghost" id="newcap" aria-label="Naya code">↻</button></div>
-    <label class="f" for="ans">Code likho</label>
-    <input id="ans" class="inp" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Jaise: K7MPQ">
+    <p class="mu">Link kholne ke liye neeche ka <b>chhota sawaal</b> hal karo — bas jod / ghatao. Ye dekhne ke liye ki aap insaan ho.</p>
+    <div class="vault" id="vlt">
+      <div class="cap"><span class="scr" id="scr"><img id="capimg" alt="Sawaal (ginti)" width="236" height="74"></span><button type="button" class="ghost" id="newcap" aria-label="Naya sawaal">↻</button></div>
+      <div class="ansrow" id="ansrow" aria-hidden="true"><span class="vpad"><i></i></span><span class="at"><b>?</b></span><span class="at"><b></b></span></div>
+      <div class="kp" id="kp" aria-label="Number pad"></div>
+    </div>
+    <label class="f sr" for="ans">Jawab likho</label>
+    <input id="ans" class="inp sr" maxlength="2" autocomplete="off" inputmode="numeric" pattern="[0-9]*" spellcheck="false" placeholder="Jawab">
     <p class="err" id="e1" role="alert"></p>
     <button type="button" class="btn" id="go1" disabled>✅ Main robot nahi hoon · Aage</button>
   </section>
@@ -139,7 +143,7 @@
 </div>
 <script type="application/json" id="cfg">__CFG__</script>
 <script src="/ab.js?v=63" defer></script>
-<script src="/go.js?v=63" defer></script>
+<script src="/go.js?v=64" defer></script>
 <script src="/al83.js?v=71" defer></script>
 </body>
 </html>
