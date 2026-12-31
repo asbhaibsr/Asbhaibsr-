@@ -9,7 +9,7 @@
   function showLogin(on) { $("lg").hidden = !on; [].forEach.call(document.querySelectorAll("#go,#gu,#gr,#gs,#ga,label[for=s],#s"), function (x) { x.hidden = on; }); }
   showLogin(!SES); window.ASBADM_SHOW = showLogin;
   window.ASBADM_DONE = function (tk) { done(tk); if (window.ASBADM_ON) window.ASBADM_ON(); };
-  function done(tk) { SES = tk; try { sessionStorage.setItem("asb_adm_s", tk); } catch (e) {} $("k").value = ""; $("otp").value = ""; $("otpw").hidden = true; PID = ""; showLogin(false); $("e").textContent = "✅ Login ho gaya"; }
+  function done(tk) { SES = tk; try { sessionStorage.setItem("asb_adm_s", tk); } catch (e) {} $("k").value = ""; $("otp").value = ""; $("otpw").hidden = true; PID = ""; showLogin(false); $("e").textContent = "✅ Login ho gaya"; if (window.ASBADM_ON) window.ASBADM_ON(); }
   $("li").addEventListener("click", function () {
     $("e").textContent = ""; $("li").disabled = true;
     var pr = PID ? post("/api/admin/otp", { pid: PID, code: $("otp").value.trim() }) : post("/api/admin/login", { key: $("k").value });

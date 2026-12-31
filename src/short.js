@@ -226,6 +226,7 @@ function mount(app, store, cfg, h) {
     PAGE = pack(html); PAGE_FR = pack(frHead(html));
   }
   rebuild();
+  (cfg._rateHooks = cfg._rateHooks || []).push(rebuild);      // v77: admin panel se rate badla = visitor page dobara (naya rate)
   const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' https:; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: blob: https:; " +
     "connect-src 'self' https:; frame-src https:; child-src https:; object-src 'none'; base-uri 'self'; form-action 'self'";
   function sendPage(req, res, fr) {

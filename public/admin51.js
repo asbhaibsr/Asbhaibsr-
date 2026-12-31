@@ -39,16 +39,88 @@
   }
 
   /* ---------- modules ---------- */
+  /* v77 (Asad: "admin panel samajh nahi aata"): har kaam ek bada dabba — naam + ek line me kya hota hai. Sabse upar 💰 Rate. */
+  function old(id) { return function () { var b = $(id); if (b) b.click(); }; }
+  function showS(on) { [].forEach.call(document.querySelectorAll("#s,label[for=s]"), function (x) { x.hidden = !on; x.style.display = on ? "" : "none"; }); }   /* label par CSS display hai — hidden kaafi nahi */
+  var sSel = $("s"); if (sSel) sSel.addEventListener("change", function () { $("go").click(); });      /* status badla = turant list */
+  function wd() { list(); showS(true); var lb = document.querySelector("label[for=s]"); if (lb) lb.textContent = "💸 Withdraw — kaunse dikhaun? (paise bhejne ke baad 💸 Paid dabao)"; $("go").click(); }
   var MODS = [
-    ["📊 Overview", overview], ["👥 Users", users], ["🔗 Link dhoondho", links], ["🎫 Support tickets", tickets], ["🚫 Blocked / allowed domains", domains],
-    ["🎨 Site editor + maintenance", siteEd], ["📢 Announcements / broadcast", ann], ["👮 Staff & roles", staff], ["📜 Audit / security log", logs], ["🤖 Bots", bots], ["🗄 Backup", backup], ["❤️ Health", health],
+    ["💰", "Rate / kamai", "1000 visits par kitna, withdraw kitne se — yahan badlo", rates],
+    ["💸", "Withdraw", "Users ke paise: approve / paid / cancel", wd],
+    ["📊", "Overview", "Aaj kitne log, clicks, pending paise", overview],
+    ["👥", "Users", "User dhoondo, ban karo, balance theek karo", users],
+    ["🔗", "Link dhoondho", "Koi short link dhoondo / band / hatao", links],
+    ["🚩", "Report hue links", "Logon ne jin links ki shikayat ki", old("gr")],
+    ["📢", "User ke ads", "Users ke apne ads — check karke chalu", old("ga")],
+    ["📱", "₹40 unlock (UTR)", "Doosre account ka withdraw kholne ki request", old("gu")],
+    ["🎫", "Support tickets", "Users ke sawal ka jawab", tickets],
+    ["🚫", "Domains", "Kaun si site ke link mana / allowed", domains],
+    ["🎨", "Site editor", "Naam, rang, banner, maintenance", siteEd],
+    ["📣", "Announcement", "Site par khabar + bot users ko message", ann],
+    ["👮", "Staff", "Madadgaar jodo (Telegram id)", staff],
+    ["📜", "Audit log", "Kisne kab kya badla", logs],
+    ["🤖", "Bots", "Bots chalu / band, token", bots],
+    ["🗄", "Backup", "Roz apne aap · abhi bhi le sakte ho", backup],
+    ["💾", "Database size", "DB kitna bhara, Telegram archive", old("gs")],
+    ["❤️", "Health", "Server theek chal raha hai?", health],
   ];
-  var nav = el("div", "a51nav"); MODS.forEach(function (m) { nav.appendChild(btn(m[0], "ghost", function () { m[1](); })); });
-  nav.appendChild(btn("🚪 Sab admin session band", "ghost", function () { if (!confirm("Saare admin / staff session band karein (aap bhi logout)?")) return; call("POST", "/api/admin/logout-all").then(function () { try { sessionStorage.removeItem("asb_adm_s"); } catch (e) {} location.reload(); }); }));
-  var anchor = $("list"); anchor.parentNode.insertBefore(nav, anchor);
-  function vis() { nav.hidden = !ses(); }
+  var nav = el("div", "a51nav a77"); MODS.forEach(function (m) { var b = el("button", "a77t"); b.type = "button"; var i = el("i", null, m[0]), t = el("b", null, m[1]), d = el("small", null, m[2]);
+    b.appendChild(i); b.appendChild(t); b.appendChild(d); b.addEventListener("click", function () { [].forEach.call(nav.children, function (x) { x.classList.toggle("on", x === b); }); showS(false); m[3](); var L = $("list"); if (L && L.scrollIntoView) setTimeout(function () { L.scrollIntoView({ behavior: "smooth", block: "start" }); }, 60); }); nav.appendChild(b); });
+  var lo = btn("🚪 Sab admin session band", "ghost", function () { if (!confirm("Saare admin / staff session band karein (aap bhi logout)?")) return; call("POST", "/api/admin/logout-all").then(function () { try { sessionStorage.removeItem("asb_adm_s"); } catch (e) {} location.reload(); }); });
+  var anchor = $("list"); anchor.parentNode.insertBefore(nav, anchor); anchor.parentNode.insertBefore(lo, anchor);
+  function vis() { var on = !!ses(); nav.hidden = !on; lo.hidden = !on;
+    if (on) { [].forEach.call(document.querySelectorAll("#go,#gu,#gr,#gs,#ga"), function (x) { x.hidden = true; }); showS(false); } }   /* purane button ab dabbon ke andar */
   vis(); window.ASBADM_ON = vis;
 
+  /* ---------- 💰 Rate / kamai ---------- */
+  function rates() {
+    var L = list(), c = card("💰 Rate / kamai"); L.appendChild(c);
+    c.appendChild(el("p", "mu sm", "− / + dabao ya number likho, phir 💾 Save. Turant lag jata hai — Koyeb chhedne ki zaroorat nahi. ₹ sirf samajhne ke liye hai (paisa $ me chalta hai)."));
+    var box = el("div", "a77r"); c.appendChild(box);
+    call("GET", "/api/admin/rates").then(function (r) {
+      if (!r || !r.ok) return msg("Load nahi hua (sirf owner / super)");
+      var V = {}, NOW = r.now; Object.keys(NOW).forEach(function (k) { V[k] = NOW[k]; });
+      var INR = function () { return V.INR_PER_USD || 85; };
+      var IT = [
+        { k: "SHORT_PER_1000_USD", t: "🔗 Link ki kamai", d: "Link banane wale ko 1000 asli visits par", f: 1, st: 1 },
+        { k: "PAYOUT_PER_VIEW_USD", t: "📝 Post ki kamai", d: "Post wale ko 1000 views par", f: 1000, st: 1 },
+        { k: "MIN_WITHDRAW_USD", t: "💸 Kam se kam withdraw", d: "Isse kam balance par withdraw nahi hota", f: 1, st: 10 },
+        { k: "ADV_CPM_USD", t: "📢 Ad ka rate", d: "User apna ad chalaye to 1000 views ka itna katta hai", f: 1, st: 1 },
+        { k: "REF_PCT", t: "👥 Refer %", d: "Dost ki kamai ka itna % refer karne wale ko (dost ka kuch nahi katta)", pct: 1, st: 1 },
+        { k: "INR_PER_USD", t: "💱 1 $ = kitne ₹", d: "Sirf yahan ₹ dikhane ke liye", inr: 1, st: 1 }];
+      var rows = [];
+      function shown(x) { var u = V[x.k]; return x.pct || x.inr ? u : Math.round(u * x.f * INR() * 100) / 100; }
+      function fromShown(x, v) { return x.pct || x.inr ? v : v / x.f / INR(); }
+      function usd(x) { return "$" + (Math.round(V[x.k] * x.f * 1000) / 1000); }
+      function ex(x) { var u = V[x.k] * x.f;
+        if (x.k === "SHORT_PER_1000_USD" || x.k === "PAYOUT_PER_VIEW_USD") return "Matlab: 1 visit ≈ ₹" + (u * INR() / 1000).toFixed(3) + " · 5000 visits ≈ ₹" + Math.round(u * INR() * 5) + " (" + usd(x) + " / 1000)";
+        if (x.k === "MIN_WITHDRAW_USD") return "= " + usd(x) + " · user ke paas itna ho tabhi withdraw";
+        if (x.k === "ADV_CPM_USD") return "= " + usd(x) + " har 1000 ad views";
+        if (x.k === "REF_PCT") return "Dost ne ₹100 kamaye → refer wale ko ₹" + V[x.k];
+        return "₹ ke hisaab yahi number lagta hai"; }
+      function paintAll() { rows.forEach(function (o) { o.inp.value = shown(o.x); o.ex.textContent = ex(o.x); o.box.classList.toggle("chg", Math.abs(V[o.x.k] - NOW[o.x.k]) > 1e-9); }); }
+      IT.forEach(function (x) {
+        var d = el("div", "a77i"), h = el("div", "a77h"); h.appendChild(el("b", null, x.t)); h.appendChild(el("small", "mu", x.d)); d.appendChild(h);
+        var ctl = el("div", "a77c"), mi = btn("−", "ghost", function () { step(-1); }), pl = btn("+", "ghost", function () { step(1); }), inp = el("input", "inp"); inp.type = "number"; inp.step = "any"; inp.inputMode = "decimal";
+        var un = el("span", "a77u", x.pct ? "%" : x.inr ? "₹ = $1" : "₹"); ctl.appendChild(mi); ctl.appendChild(inp); ctl.appendChild(un); ctl.appendChild(pl); d.appendChild(ctl);
+        var e = el("p", "mu sm a77e"); d.appendChild(e); box.appendChild(d);
+        var rg = r.range[x.k];
+        function setV(v) { var u = fromShown(x, v); if (!isFinite(u)) return; u = Math.max(rg[0], Math.min(rg[1], u)); V[x.k] = Math.round(u * 1e6) / 1e6; paintAll(); }
+        function step(s) { setV(Number(shown(x)) + s * x.st); }
+        inp.addEventListener("change", function () { setV(Number(inp.value)); });
+        rows.push({ x: x, inp: inp, ex: e, box: d });
+      });
+      paintAll();
+      c.appendChild(row(btn("💾 Save karo", "", function (b) {
+        var ch = rows.filter(function (o) { return Math.abs(V[o.x.k] - NOW[o.x.k]) > 1e-9; });
+        if (!ch.length) return msg("Kuch nahi badla");
+        var txt = ch.map(function (o) { var was = V[o.x.k]; V[o.x.k] = NOW[o.x.k]; var a = shown(o.x); V[o.x.k] = was; return o.x.t + ": " + a + " → " + shown(o.x) + (o.x.pct ? "%" : o.x.inr ? "" : " ₹"); }).join("\n");
+        if (!confirm("Ye badlega:\n\n" + txt + "\n\nPakka?")) return;
+        var body = {}; ch.forEach(function (o) { body[o.x.k] = V[o.x.k]; }); b.disabled = true;
+        call("POST", "/api/admin/rates", body).then(function (o) { b.disabled = false; if (o && o.ok) { rates(); msg("✅ Save ho gaya — ab se naya rate"); } else msg("❌ Nahi hua" + (o && o.error === "range" ? " (number had se bahar)" : "")); });
+      }), btn("↩ Koyeb wala purana rate", "ghost", function () { if (!confirm("Sab rate wapas Koyeb (env) wale par?")) return; call("POST", "/api/admin/rates", { reset: true }).then(function (o) { rates(); msg(o && o.ok ? "✅ Purana rate wapas" : "❌ Nahi hua"); }); })));
+    });
+  }
   function overview() {
     var L = list(); call("GET", "/api/admin/overview").then(function (r) {
       if (!r.ok) return msg("Load nahi hua");

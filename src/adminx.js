@@ -33,6 +33,33 @@ function mount(app, store, cfg, h) {
     const s = await site(); if (!s.maint) return next();
     res.status(503).json({ ok: false, error: "maintenance", msg: s.maintMsg || "" });
   });
+  /* ---------- v77: 💰 Rate panel (Asad: "1 rupaye ka rate badhana ho to samajh nahi aata") — Koyeb env chhede bina, admin panel se.
+     DB settings "rates" me save, turant lagta hai (restart nahi). Koyeb wala value = default (↩ wapas). Sirf owner / super. */
+  const RATE_KEYS = { SHORT_PER_1000_USD: [0.05, 25], PAYOUT_PER_VIEW_USD: [0.00005, 0.05], REF_PCT: [0, 30], MIN_WITHDRAW_USD: [1, 50], ADV_CPM_USD: [0.05, 25], INR_PER_USD: [50, 150] };
+  if (!(Number(cfg.INR_PER_USD) > 0)) cfg.INR_PER_USD = 85;          // sirf ₹ dikhane ke liye (paisa $ me hi chalta hai)
+  const RATE_DEF = {}; for (const k of Object.keys(RATE_KEYS)) RATE_DEF[k] = Number(cfg[k]);
+  const ratesNow = () => { const o = {}; for (const k of Object.keys(RATE_KEYS)) o[k] = Number(cfg[k]); return o; };
+  function applyRates(v) {
+    for (const [k, [lo, hi]] of Object.entries(RATE_KEYS)) { const n = Number((v || {})[k]); cfg[k] = Number.isFinite(n) && n >= lo && n <= hi ? n : RATE_DEF[k]; }
+    (cfg._rateHooks || []).forEach((f) => { try { f(); } catch (e) {} });
+  }
+  SET.get("rates").then((v) => { if (v) applyRates(v); }).catch(() => {});
+  app.get("/api/admin/rates", (req, res) => res.json({ ok: true, now: ratesNow(), def: RATE_DEF, range: RATE_KEYS }));
+  app.post("/api/admin/rates", jsonBody, async (req, res) => {
+    const b = req.body || {};
+    if (b.reset) { await SET.update("rates", { $set: { ...RATE_DEF, at: Date.now() } }, true); applyRates(RATE_DEF); return res.json({ ok: true, now: ratesNow() }); }
+    const set = {};
+    for (const [k, [lo, hi]] of Object.entries(RATE_KEYS)) {
+      if (b[k] == null) continue;
+      const n = Number(b[k]);
+      if (!Number.isFinite(n) || n < lo || n > hi) return res.status(400).json({ ok: false, error: "range", key: k, min: lo, max: hi });
+      set[k] = Math.round(n * 1e6) / 1e6;
+    }
+    if (!Object.keys(set).length) return res.status(400).json({ ok: false, error: "empty" });
+    await SET.update("rates", { $set: { ...set, at: Date.now() } }, true);
+    applyRates({ ...ratesNow(), ...((await SET.get("rates")) || {}) });
+    res.json({ ok: true, now: ratesNow() });
+  });
   app.get("/api/admin/settings", async (req, res) => res.json({ ok: true, site: await site() }));
   app.post("/api/admin/settings", jsonBody, async (req, res) => {
     const b = req.body || {}, set = {};

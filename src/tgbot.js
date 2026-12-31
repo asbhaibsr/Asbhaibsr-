@@ -18,7 +18,7 @@ const DAY = 86400000;
 
 function mount(app, store, cfg, h) {
   const { S, jsonBody, acc, short, hub, adminx, adm } = h; const touch = h.touch || (() => {});
-  const rate = cfg.SHORT_PER_1000_USD / 1000, PPU = cfg.PTS_PER_USD;
+  const RATE = () => cfg.SHORT_PER_1000_USD / 1000, PPU = cfg.PTS_PER_USD;     // v77: rate admin panel se live
   const pts = (usd) => Math.round((usd || 0) * PPU).toLocaleString("en-IN") + " pts";
   const dol = (usd) => "$" + Number(usd || 0).toFixed(3);
   const dayKey = (ms) => new Date(ms + cfg.TZ_OFFSET_MIN * 60000).toISOString().slice(0, 10);
@@ -118,7 +118,7 @@ function mount(app, store, cfg, h) {
     const today = (await store.dailyRange(a._id, dayKey(now), dayKey(now)))[0] || {};
     const yest = (await store.dailyRange(a._id, dayKey(now - DAY), dayKey(now - DAY)))[0] || {};
     const rows = (await store.listByAcct(a._id)).filter((p) => p.kind === "short").sort((x, y) => (y.views || 0) - (x.views || 0)).slice(0, 5);
-    let t = L(a, "📊 <b>Aapke stats</b>", "📊 <b>Your stats</b>") + `\n\n${L(a, "Aaj", "Today")}: <b>${(today.sv || 0)}</b> paid visits · ${pts((today.sv || 0) * rate)}\n${L(a, "Kal", "Yesterday")}: ${(yest.sv || 0)} · ${pts((yest.sv || 0) * rate)}\n${L(a, "Kul", "Total")}: <b>${m.linkVisits || 0}</b> · ${pts(m.earned)}\n`;
+    let t = L(a, "📊 <b>Aapke stats</b>", "📊 <b>Your stats</b>") + `\n\n${L(a, "Aaj", "Today")}: <b>${(today.sv || 0)}</b> paid visits · ${pts((today.sv || 0) * RATE())}\n${L(a, "Kal", "Yesterday")}: ${(yest.sv || 0)} · ${pts((yest.sv || 0) * RATE())}\n${L(a, "Kul", "Total")}: <b>${m.linkVisits || 0}</b> · ${pts(m.earned)}\n`;
     if (rows.length) { t += `\n🏆 <b>Top links</b>\n`; rows.forEach((p, i) => { t += `${i + 1}. <code>${esc(p._id)}</code> ${esc((p.title || p.link || "").slice(0, 32))} — ✅ ${p.views || 0} · 👆 ${p.clicks || 0}${p.sus ? " · 🚫 " + p.sus : ""}\n`; }); }
     t += L(a, `\n<i>Ginti har ~10 sec me update hoti hai.</i>`, `\n<i>Counts update every ~10 seconds.</i>`);
     return B.send(chat, t, [[{ text: "💰", callback_data: "m:bal" }, { text: "🔄", callback_data: "m:stats" }]]);
@@ -179,7 +179,7 @@ function mount(app, store, cfg, h) {
   async function doHistory(B, chat, a) {
     const now = Date.now(), rows = await store.dailyRange(a._id, dayKey(now - 13 * DAY), dayKey(now));
     const by = {}; rows.forEach((r) => { by[r.day] = r; }); let t = L(a, "📜 <b>Kamai — pichhle 14 din</b>\n\n", "📜 <b>Earnings — last 14 days</b>\n\n");
-    for (let i = 0; i < 14; i++) { const d = dayKey(now - i * DAY), r = by[d] || {}; t += `${d.slice(5)} · ${r.sv || 0} visits · ${pts((r.sv || 0) * rate)}\n`; }
+    for (let i = 0; i < 14; i++) { const d = dayKey(now - i * DAY), r = by[d] || {}; t += `${d.slice(5)} · ${r.sv || 0} visits · ${pts((r.sv || 0) * RATE())}\n`; }
     const led = await store.col("ledger").find({ acct: a._id }, { sort: { at: -1 }, limit: 5 });
     if (led.length) t += "\n🧾 Adjust:\n" + led.map((l) => `• ${l.usd > 0 ? "+" : ""}$${l.usd} · ${esc(l.note)}`).join("\n");
     return B.send(chat, t);
@@ -478,7 +478,7 @@ function mount(app, store, cfg, h) {
     for (const [acct, v] of per) {
       if (!v) continue; const a = await store.getAccount(acct); if (!a || !a.tg || a.banned || (a.np && a.np[kind] === false)) continue;
       const m = await acc.money(a);
-      await userMsg(a.tg, (kind === "weekly" ? L(a, "📅 <b>Hafte ka report</b>", "📅 <b>Weekly report</b>") : L(a, "🌙 <b>Aaj ka hisaab</b>", "🌙 <b>Today's summary</b>")) + `\n👁 ${v} ${L(a, "asli visits", "real visits")} · 💰 ${pts(v * rate)}\nBalance: ${pts(m.available)}`).catch(() => {});
+      await userMsg(a.tg, (kind === "weekly" ? L(a, "📅 <b>Hafte ka report</b>", "📅 <b>Weekly report</b>") : L(a, "🌙 <b>Aaj ka hisaab</b>", "🌙 <b>Today's summary</b>")) + `\n👁 ${v} ${L(a, "asli visits", "real visits")} · 💰 ${pts(v * RATE())}\nBalance: ${pts(m.available)}`).catch(() => {});
       n++; await new Promise((r) => setTimeout(r, 60));
     }
     return n;

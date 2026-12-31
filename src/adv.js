@@ -11,7 +11,7 @@ const { newId, limiter } = require("./security");
 
 function mount(app, store, cfg, h) {
   const { jsonBody, need, isAdmin, money, ipOf, S, okUrl } = h;
-  const CPM = cfg.ADV_CPM_USD, MIN = cfg.ADV_MIN_USD;
+  const MIN = cfg.ADV_MIN_USD;     // v77: CPM ab cfg.ADV_CPM_USD seedha (admin panel se live badalta hai)
   const r6 = (x) => Math.round(x * 1e6) / 1e6;
   const clean = (v, n) => String(v || "").replace(/[\u0000-\u001f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
   const okImg = (u) => { u = String(u || "").trim(); return /^https:\/\/[A-Za-z0-9.-]+\.[A-Za-z]{2,}\/\S{1,400}$/.test(u) ? u : ""; };
@@ -22,7 +22,7 @@ function mount(app, store, cfg, h) {
   app.get("/api/me/ads", async (req, res) => {
     const a = await need(req, res); if (!a) return;
     const m = await money(a);
-    res.json({ ok: true, on: cfg.ADV_ON, cpm: CPM, min: MIN, available: m.available, ads: (await store.listAdsByAcct(a._id)).map(pubAd) });
+    res.json({ ok: true, on: cfg.ADV_ON, cpm: cfg.ADV_CPM_USD, min: MIN, available: m.available, ads: (await store.listAdsByAcct(a._id)).map(pubAd) });
   });
   app.post("/api/me/ads", rlMk, jsonBody, async (req, res) => {
     try {
@@ -53,7 +53,7 @@ function mount(app, store, cfg, h) {
     if (!isAdmin(req)) return res.status(403).json({ ok: false });
     const rows = await store.listAds(String(req.query.status || "") || null);
     const names = typeof store.accountNames === "function" ? await store.accountNames([...new Set(rows.map((d) => d.acct).filter((x) => x && x !== "admin"))]) : {};
-    res.json({ ok: true, cpm: CPM, ads: rows.map((d) => ({ ...pubAd(d), acct: d.acct, name: d.acct === "admin" ? "Admin (free)" : names[d.acct] || "", paid: d.paid !== false })) });
+    res.json({ ok: true, cpm: cfg.ADV_CPM_USD, ads: rows.map((d) => ({ ...pubAd(d), acct: d.acct, name: d.acct === "admin" ? "Admin (free)" : names[d.acct] || "", paid: d.paid !== false })) });
   });
   app.post("/api/admin/uads/:id", jsonBody, async (req, res) => {
     if (!isAdmin(req)) return res.status(403).json({ ok: false });
@@ -86,7 +86,7 @@ function mount(app, store, cfg, h) {
     res.set("Cache-Control", "no-store");
     if (!cfg.ADV_ON) return res.json({ ok: true, ad: null });
     const list = await active(); if (!list.length) return res.json({ ok: true, ad: null });
-    let tot = 0; const w = list.map((d) => { const x = Math.max(0.0001, d.budget - (d.spent || 0) - ((BUF.get(d._id) || {}).v || 0) * CPM / 1000); tot += x; return x; });
+    let tot = 0; const w = list.map((d) => { const x = Math.max(0.0001, d.budget - (d.spent || 0) - ((BUF.get(d._id) || {}).v || 0) * cfg.ADV_CPM_USD / 1000); tot += x; return x; });
     let r = Math.random() * tot, i = 0; while (i < w.length - 1 && (r -= w[i]) > 0) i++;
     const d = list[i], ip = S.hash(ipOf(req));
     if (!seen("v|" + d._id + "|" + ip, 3600e3)) { const b = BUF.get(d._id) || { v: 0, c: 0 }; b.v++; BUF.set(d._id, b); }
@@ -105,7 +105,7 @@ function mount(app, store, cfg, h) {
     const rows = [...BUF.entries()]; BUF.clear();
     for (const [id, b] of rows) {
       try {
-        const d = await store.incAd(id, b.v, b.c, r6(b.v * CPM / 1000));
+        const d = await store.incAd(id, b.v, b.c, r6(b.v * cfg.ADV_CPM_USD / 1000));
         if (d && d.status === "active" && (d.spent || 0) >= d.budget - 1e-9) { await store.updateAd(id, { status: "done", doneAt: Date.now() }); ACT.at = 0; }
       } catch (e) { console.error("ad flush", e); }
     }

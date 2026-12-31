@@ -1,11 +1,22 @@
 <!doctype html>
 <!-- Copyright by - @asbhaibsr -->
 <html lang="hi"><head><meta charset="utf-8"><meta name="monetag" content="0646b13f20cd5e26102827a58b1b4439"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>Admin</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/style.css?v=68"></head>
+<title>Admin</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/style.css?v=68"><style>
+/* v77: aasaan admin — bade dabbe, har ek me ek line ka matlab */
+.a77{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.a77t{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px;border-radius:14px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:inherit;text-align:left;cursor:pointer;font:inherit;min-height:96px}
+.a77t i{font-style:normal;font-size:1.5rem}.a77t b{font-size:.98rem}.a77t small{opacity:.72;font-size:.76rem;line-height:1.3}
+.a77t:hover,.a77t.on{border-color:#ffcf4a;background:rgba(255,207,74,.1)}
+.a77t:first-child{border-color:rgba(255,207,74,.55)}
+.a77r{display:grid;gap:10px;margin:10px 0}.a77i{padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1)}.a77i.chg{border-color:#ffcf4a}
+.a77h b{display:block}.a77h small{display:block;margin-bottom:6px}
+.a77c{display:flex;align-items:center;gap:8px}.a77c .inp{width:130px;text-align:center;font-weight:800;margin:0}.a77c .btn{min-width:46px;font-size:1.2rem}.a77u{font-weight:700;opacity:.8;min-width:28px}
+.a77e{margin:6px 0 0}
+</style></head>
 <body><main class="auth adm51" id="main"><div class="card"><h1>🔐 ASB Links admin</h1><p class="mu sm">Koyeb ka ADMIN_KEY daalo. Login ke baad 8 ghante ka session — key browser me save nahi hoti.</p>
 <div id="lg"><label class="f" for="k">Admin key</label><input class="inp" id="k" type="password" autocomplete="off"><div id="otpw" hidden><label class="f" for="otp">Telegram par aaya 6 ank ka code</label><input class="inp" id="otp" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></div><button class="btn full" id="li" style="margin-top:10px">🔐 Login</button></div>
 <label class="f" for="s">Status</label><select class="inp" id="s"><option value="pending">Pending</option><option value="approved">Approved</option><option value="complete">Complete</option><option value="cancelled">Cancelled</option><option value="returned">Returned</option><option value="">Sab</option></select>
 <p class="err" id="e"></p><button class="btn full" id="go">Load</button><button class="btn full ghost" id="gu" style="margin-top:8px">📱 ₹40 unlock requests (UTR)</button><button class="btn full ghost" id="gr" style="margin-top:8px">🚩 Report hue links / posts</button><button class="btn full ghost" id="gs" style="margin-top:8px">🗄 Database / Telegram archive</button><button class="btn full ghost" id="ga" style="margin-top:8px">📢 User ads (approve)</button></div><div id="list"></div></main>
-<div id="toast" class="toast"></div><script src="/admin.js?v=54"></script><script src="/admin51.js?v=54"></script><script src="/al83.js?v=71" defer></script>
+<div id="toast" class="toast"></div><script src="/admin.js?v=55"></script><script src="/admin51.js?v=77"></script><script src="/al83.js?v=71" defer></script>
 <script src="/pro75.js?v=75" defer></script>
 </body></html>
