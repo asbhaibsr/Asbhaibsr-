@@ -209,25 +209,33 @@ function mount(app, store, cfg, h) {
   const MT = (() => { const [src, zone] = String(cfg.MONETAG_MULTITAG || "").split("|").map((x) => (x || "").trim()); return okSrc(src) && /^\d{4,12}$/.test(zone || "") ? { src, zone } : null; })();
   let LBU = cfg.LINKS_BOT_USERNAME || "";
   const TPL = fs.readFileSync(path.join(__dirname, "..", "public", "go.html"), "utf8");
-  let PAGE = { html: "", gz: null, etag: "" };
+  let PAGE = { html: "", gz: null, etag: "" }, PAGE_FR = { html: "", gz: null, etag: "" };
+  /* v76 (Asad): 🎁 Free Recharge ke share link (fr-…) ka WhatsApp / Telegram preview — giveaway ka naam + photo (baaki page wahi) */
+  const FR_MAIN = String(cfg.MAIN_APP_URL || "https://asbrewards.online").replace(/\/$/, "");
+  const frHead = (h) => h.replace(/<title>[^<]*<\/title>/, "<title>🎁 1 Mahine ka FREE Recharge — ASB Rewards</title>")
+    .replace(/<meta property="og:title" content="[^"]*">/, '<meta property="og:title" content="🎁 1 Mahine ka FREE Recharge — ASB Rewards giveaway">')
+    .replace(/<meta property="og:description" content="[^"]*">/, '<meta property="og:description" content="Jio · Airtel · Vi · BSNL · Registration free — koi paisa, OTP ya PIN nahi. Tap karke register karo.">' +
+      '<meta property="og:image" content="' + FR_MAIN + '/brand/fr_og.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">');
+  const pack = (html) => ({ html, gz: zlib.gzipSync(html, { level: 9 }), etag: '"' + crypto.createHash("sha1").update(html).digest("hex").slice(0, 16) + '"' });
   function rebuild() {
     // v50.3: kai page (har page par wait + ek ASB feature) · Monetag multitag (Asad ka zone) — wo ho to Main App ke tag nahi (double ads se page bhaari)
     const ad = cfg.SHORT_ADS ? (MT ? { tags: [MT], link: ADS.link } : ADS) : { tags: [], link: "" };
     const c = JSON.stringify({ wait: WAIT, pages: PAGES, pw: PW, ads: ad, rate: cfg.SHORT_PER_1000_USD, reasons: REASONS, main: cfg.MAIN_APP_URL || "", bot: cfg.MAIN_BOT_USERNAME, lb: LBU }).replace(/</g, "\\u003c");
     const html = TPL.replace("__CFG__", c);
     if (html === PAGE.html) return;
-    PAGE = { html, gz: zlib.gzipSync(html, { level: 9 }), etag: '"' + crypto.createHash("sha1").update(html).digest("hex").slice(0, 16) + '"' };
+    PAGE = pack(html); PAGE_FR = pack(frHead(html));
   }
   rebuild();
   const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' https:; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: blob: https:; " +
     "connect-src 'self' https:; frame-src https:; child-src https:; object-src 'none'; base-uri 'self'; form-action 'self'";
-  function sendPage(req, res) {
+  function sendPage(req, res, fr) {
     loadAds();
-    res.set({ "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=120", "Content-Security-Policy": CSP, "ETag": PAGE.etag,
+    const P = fr ? PAGE_FR : PAGE;
+    res.set({ "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=120", "Content-Security-Policy": CSP, "ETag": P.etag,
       "Referrer-Policy": "strict-origin-when-cross-origin", "Cross-Origin-Opener-Policy": "unsafe-none", "X-Robots-Tag": "noindex", "Vary": "Accept-Encoding" });
-    if (req.get("if-none-match") === PAGE.etag) return res.status(304).end();
-    if (/\bgzip\b/.test(String(req.get("accept-encoding") || ""))) { res.set("Content-Encoding", "gzip"); return res.send(PAGE.gz); }
-    res.send(PAGE.html);
+    if (req.get("if-none-match") === P.etag) return res.status(304).end();
+    if (/\bgzip\b/.test(String(req.get("accept-encoding") || ""))) { res.set("Content-Encoding", "gzip"); return res.send(P.gz); }
+    res.send(P.html);
   }
 
   /* ---------- link banana (website + API dono) ---------- */
@@ -301,6 +309,42 @@ function mount(app, store, cfg, h) {
       }
       res.status(500).json({ ok: false, error: "server" });
     } catch (e) { console.error("quick", e); res.status(500).json({ ok: false, error: "server" }); }
+  });
+
+  // v76 (Asad, 1 Jan): 🎁 Free Recharge (asbrewards.online) ke link — BINA KEY, apne aap. Sirf main site ke /freerecharge-<code> (dost ko bhejne wala)
+  // ya /sl/<sec> (zyada chance wala) par, aur main site se pakka karke (asli entry ho tabhi). Ek code = hamesha wahi link. 45 din baad apne aap hat-ta hai.
+  // Kamai kisi user ki nahi (acct null) — page par Monetag ads chalte hain.
+  const rlFr = limiter({ windowMs: 3600e3, max: 3000, key: (r) => "fr|" + ipOf(r) });
+  const FRC = new Map();
+  async function frCheck(kind, v) {
+    const k = kind + "|" + v, t = FRC.get(k); if (t && Date.now() - t < 6 * 3600e3) return true;
+    try {
+      const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 7000);
+      const r = await fetch(FR_MAIN + "/api/fr/chk?" + kind + "=" + encodeURIComponent(v), { signal: ac.signal, headers: { Accept: "application/json" } });
+      clearTimeout(tm);
+      const j = await r.json().catch(() => null);
+      if (j && j.ok) { if (FRC.size > 50000) FRC.clear(); FRC.set(k, Date.now()); return true; }
+    } catch (e) { console.error("fr check", e && e.message); }
+    return false;
+  }
+  app.post("/api/public/fr", rlFr, jsonBody, async (req, res) => {
+    try {
+      const b = req.body || {}, code = String(b.code || "").toLowerCase(), sec = String(b.sec || "");
+      let id, url, kind, v;
+      if (/^[a-z0-9]{4,10}$/.test(code)) { id = "fr-" + code; url = FR_MAIN + "/freerecharge-" + code; kind = "code"; v = code; }
+      else if (/^[A-Za-z0-9_-]{20,40}$/.test(sec)) { id = "fs-" + crypto.createHash("sha1").update("fs|" + sec).digest("base64url").slice(0, 20); url = FR_MAIN + "/sl/" + sec; kind = "sec"; v = sec; }
+      else return res.status(400).json({ ok: false, error: "bad" });
+      const short = baseOf(req) + "/" + id;
+      const old = await store.getPost(id);
+      if (old) return old.link === url ? res.json({ ok: true, code: id, short, old: true }) : res.status(409).json({ ok: false, error: "taken" });
+      if (!(await frCheck(kind, v))) return res.status(404).json({ ok: false, error: "not_found" });
+      if (AR.full()) return res.status(503).json({ ok: false, error: "storage_full" });
+      const now = Date.now();
+      try { await store.createPost({ _id: id, kind: "short", acct: null, link: url, lh: lhOf(url), title: "🎁 Free Recharge — ASB Rewards", createdAt: now, views: 0, clicks: 0, via: "fr", expAt: new Date(now + 45 * DAY) }); }
+      catch (e) { if (!(e && e.code === 11000)) throw e; }
+      dropLink(id);
+      res.json({ ok: true, code: id, short });
+    } catch (e) { console.error("fr link", e); res.status(500).json({ ok: false, error: "server" }); }
   });
 
   // 🔑 API key (movies bot / doosre bot ke liye) — v51: DB me sirf hash (sha256) + aakhri 4 akshar. Poori key sirf banate waqt ek baar dikhti hai.
@@ -504,7 +548,7 @@ function mount(app, store, cfg, h) {
   function pageRoute(req, res, next) {
     const code = String(req.params.code || "");
     if (!CODE_RE.test(code) || RESERVED.has(code.toLowerCase())) return next();
-    sendPage(req, res);
+    sendPage(req, res, code.startsWith("fr-"));
   }
   const baseFor = (a) => (a && a.dom && (cfg.SHORT_DOMAINS || []).includes(a.dom) ? a.dom.replace(/\/$/, "") : cfg.PUBLIC_URL || "");    // v51: user ka chuna short domain
   const setBotUser = (u) => { if (u && u !== LBU) { LBU = u; rebuild(); } };
