@@ -317,16 +317,25 @@ function mount(app, store, cfg, h) {
   // Kamai kisi user ki nahi (acct null) — page par Monetag ads chalte hain.
   const rlFr = limiter({ windowMs: 3600e3, max: 3000, key: (r) => "fr|" + ipOf(r) });
   const FRC = new Map();
+  /* v78 (Asad: "link nahi bana: not_found" baar-baar): pehle domain, na chale to main app ka seedha (Koyeb) pata; wajah bhi batao
+     (true = asli · "no" = main ne mana kiya · "http_403" / "net" / "bad_json" = raasta ki dikkat) */
+  const FR_FB = [FR_MAIN].concat([cfg.MAIN_APP_FALLBACK, (require("./guard").REAL || {}).mainFb].map((u) => String(u || "").replace(/\/$/, "")).filter((u) => /^https:\/\//.test(u))).filter((u, i, a) => u && a.indexOf(u) === i);
   async function frCheck(kind, v) {
     const k = kind + "|" + v, t = FRC.get(k); if (t && Date.now() - t < 6 * 3600e3) return true;
-    try {
-      const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 7000);
-      const r = await fetch(FR_MAIN + "/api/fr/chk?" + kind + "=" + encodeURIComponent(v), { signal: ac.signal, headers: { Accept: "application/json" } });
-      clearTimeout(tm);
-      const j = await r.json().catch(() => null);
-      if (j && j.ok) { if (FRC.size > 50000) FRC.clear(); FRC.set(k, Date.now()); return true; }
-    } catch (e) { console.error("fr check", e && e.message); }
-    return false;
+    let why = "net";
+    for (const base of FR_FB) {
+      try {
+        const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 7000);
+        const r = await fetch(base + "/api/fr/chk?" + kind + "=" + encodeURIComponent(v), { signal: ac.signal, headers: { Accept: "application/json", "User-Agent": "ASB-Links/1 (+https://up.asbrewards.online)" } });
+        clearTimeout(tm);
+        const j = await r.json().catch(() => null);
+        if (j && j.ok) { if (FRC.size > 50000) FRC.clear(); FRC.set(k, Date.now()); return true; }
+        if (j && j.ok === false && !j.error) return "no";          // main site ne saaf mana kiya — doosra pata poochne ka fayda nahi
+        why = j ? "err_" + String(j.error || "x").slice(0, 12) : "http_" + r.status;
+      } catch (e) { why = e && e.name === "AbortError" ? "timeout" : "net"; }
+    }
+    console.error("fr check fail", kind, why);
+    return why;
   }
   app.post("/api/public/fr", rlFr, jsonBody, async (req, res) => {
     try {
@@ -338,7 +347,10 @@ function mount(app, store, cfg, h) {
       const short = baseOf(req) + "/" + id;
       const old = await store.getPost(id);
       if (old) return old.link === url ? res.json({ ok: true, code: id, short, old: true }) : res.status(409).json({ ok: false, error: "taken" });
-      if (!(await frCheck(kind, v))) return res.status(404).json({ ok: false, error: "not_found" });
+      /* v78: ASB bot apni API key bheje (bot me /asblinks) to main site se poochhne ki zaroorat nahi — link hamesha fixed giveaway pate par hi jaata hai */
+      const km = /^Bearer\s+([a-f0-9]{40})$/.exec(String(req.get("authorization") || "")), kk = km ? km[1] : String(req.get("x-api-key") || "").trim();
+      const ka = kk ? await apiAcct(kk).catch(() => null) : null;
+      if (!(ka && !ka.banned)) { const w = await frCheck(kind, v); if (w !== true) return res.status(404).json({ ok: false, error: "not_found", why: w }); }
       if (AR.full()) return res.status(503).json({ ok: false, error: "storage_full" });
       const now = Date.now();
       try { await store.createPost({ _id: id, kind: "short", acct: null, link: url, lh: lhOf(url), title: "🎁 Free Recharge — ASB Rewards", createdAt: now, views: 0, clicks: 0, via: "fr", expAt: new Date(now + 45 * DAY) }); }

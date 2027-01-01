@@ -58,7 +58,7 @@
     var close = function () { bg.remove(); };
     var bg = h("div", { class: "shs3", on: { click: function (e) { if (e.target === bg) close(); } } });
     var box = h("div", { class: "shs3b" }, h("b", null, "📤 Kahan share karein?"), h("small", null, "Jitne zyada log dekhenge, utni zyada kamai 💸"),
-      h("a", { class: "btn full wa", href: "https://wa.me/?text=" + encodeURIComponent(msg), target: "_blank", rel: "noopener" }, "🟢 WhatsApp"),
+      h("a", { class: "btn full wa", href: "https://api.whatsapp.com/send?text=" + encodeURIComponent(msg), target: "_blank", rel: "noopener" }, "🟢 WhatsApp"),
       h("a", { class: "btn full tg", href: "https://t.me/share/url?url=" + encodeURIComponent(url) + "&text=" + encodeURIComponent(txt), target: "_blank", rel: "noopener" }, "✈️ Telegram"),
       h("button", { class: "btn full ghost", on: { click: function () { copy(msg); close(); } } }, "📋 Copy (bio / description ke liye)"),
       navigator.share ? h("button", { class: "btn full ghost", on: { click: function () { navigator.share({ text: txt, url: url }).catch(function () {}); close(); } } }, "➕ Aur apps") : null,
