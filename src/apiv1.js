@@ -46,14 +46,15 @@ function mount(app, store, cfg, h) {
     const b = req.body || {};
     const r = await short.createLink(a._id, { url: b.url, alias: b.alias, title: b.title, list: b.list == null ? !!(a.apiCfg || {}).list : !!b.list, api: true, via: "api" }, req);
     const st = r.error ? (r.error === "storage_full" ? 503 : r.error === "daily_limit" ? 429 : 400) : 200;
-    const out = r.error ? { ok: false, error: r.error } : { ok: true, code: r.code, short: short.baseFor(a) + "/" + r.code, existing: !!r.old };
+    /* v0 (Asad: "API de di, link kyu nahi ban rahi"): PUBLIC_URL khaali + apna domain na chuna ho to short "/abc" (adhoora) jaata tha — bot use link hi nahi maanta. Ab hamesha poora pata */
+    const out = r.error ? { ok: false, error: r.error } : { ok: true, code: r.code, short: (short.baseFor(a) || short.baseOf(req)) + "/" + r.code, existing: !!r.old };
     use(a._id, !r.error);
     if (ck) { if (IDEM.size > 20000) IDEM.clear(); IDEM.set(ck, { st, body: out, exp: Date.now() + 24 * 3600e3 }); }
     res.status(st).json(out);
   });
   app.get("/api/v1/links", rl, async (req, res) => {
     const a = await auth(req, res, "read"); if (!a) return; use(a._id, true);
-    const lim = Math.min(100, Math.max(1, Number(req.query.limit) || 50)), base = short.baseFor(a);
+    const lim = Math.min(100, Math.max(1, Number(req.query.limit) || 50)), base = short.baseFor(a) || short.baseOf(req);
     const rows = (await store.listByAcct(a._id)).filter((p) => p.kind === "short").sort((x, y) => y.createdAt - x.createdAt).slice(0, lim);
     res.json({ ok: true, links: rows.map((p) => ({ code: p._id, short: base + "/" + p._id, url: p.link, title: p.title || "", clicks: p.clicks || 0, visits: p.views || 0, created: p.createdAt, disabled: !!p.off })) });
   });
