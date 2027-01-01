@@ -45,30 +45,41 @@
   var sSel = $("s"); if (sSel) sSel.addEventListener("change", function () { $("go").click(); });      /* status badla = turant list */
   function wd() { list(); showS(true); var lb = document.querySelector("label[for=s]"); if (lb) lb.textContent = "💸 Withdraw — kaunse dikhaun? (paise bhejne ke baad 💸 Paid dabao)"; $("go").click(); }
   var MODS = [
-    ["💰", "Rate / kamai", "1000 visits par kitna, withdraw kitne se — yahan badlo", rates],
-    ["💸", "Withdraw", "Users ke paise: approve / paid / cancel", wd],
-    ["📊", "Overview", "Aaj kitne log, clicks, pending paise", overview],
-    ["👥", "Users", "User dhoondo, ban karo, balance theek karo", users],
-    ["🔗", "Link dhoondho", "Koi short link dhoondo / band / hatao", links],
-    ["🚩", "Report hue links", "Logon ne jin links ki shikayat ki", old("gr")],
-    ["📢", "User ke ads", "Users ke apne ads — check karke chalu", old("ga")],
-    ["📱", "₹40 unlock (UTR)", "Doosre account ka withdraw kholne ki request", old("gu")],
-    ["🎫", "Support tickets", "Users ke sawal ka jawab", tickets],
-    ["🚫", "Domains", "Kaun si site ke link mana / allowed", domains],
-    ["🎨", "Site editor", "Naam, rang, banner, maintenance", siteEd],
-    ["📣", "Announcement", "Site par khabar + bot users ko message", ann],
-    ["👮", "Staff", "Madadgaar jodo (Telegram id)", staff],
-    ["📜", "Audit log", "Kisne kab kya badla", logs],
-    ["🤖", "Bots", "Bots chalu / band, token", bots],
-    ["🗄", "Backup", "Roz apne aap · abhi bhi le sakte ho", backup],
-    ["💾", "Database size", "DB kitna bhara, Telegram archive", old("gs")],
-    ["❤️", "Health", "Server theek chal raha hai?", health],
+    ["💰", "Rate / kamai", "1000 visits par kitna, withdraw kitne se — yahan badlo", rates, "pay"],
+    ["💸", "Withdraw", "Users ke paise: approve / paid / cancel", wd, "pay"],
+    ["📱", "₹40 unlock (UTR)", "Doosre account ka withdraw kholne ki request", old("gu"), "pay"],
+    ["👥", "Users", "User dhoondo, ban karo, balance theek karo", users, "ppl"],
+    ["🎫", "Support tickets", "Users ke sawal ka jawab", tickets, "ppl"],
+    ["👮", "Staff", "Madadgaar jodo (Telegram id)", staff, "ppl"],
+    ["🔗", "Link dhoondho", "Koi short link dhoondo / band / hatao", links, "lnk"],
+    ["🚩", "Report hue links", "Logon ne jin links ki shikayat ki", old("gr"), "lnk"],
+    ["📢", "User ke ads", "Users ke apne ads — check karke chalu", old("ga"), "lnk"],
+    ["🚫", "Domains", "Kaun si site ke link mana / allowed", domains, "lnk"],
+    ["🎨", "Site editor", "Naam, rang, banner, maintenance", siteEd, "site"],
+    ["📣", "Announcement", "Site par khabar + bot users ko message", ann, "site"],
+    ["📊", "Overview", "Aaj kitne log, clicks, pending paise", overview, "haal"],
+    ["❤️", "Health", "Server theek chal raha hai?", health, "haal"],
+    ["💾", "Database size", "DB kitna bhara, Telegram archive", old("gs"), "haal"],
+    ["📜", "Audit log", "Kisne kab kya badla", logs, "haal"],
+    ["🤖", "Bots", "Bots chalu / band, token", bots, "sys"],
+    ["🗄", "Backup", "Roz apne aap · abhi bhi le sakte ho", backup, "sys"],
   ];
-  var nav = el("div", "a51nav a77"); MODS.forEach(function (m) { var b = el("button", "a77t"); b.type = "button"; var i = el("i", null, m[0]), t = el("b", null, m[1]), d = el("small", null, m[2]);
-    b.appendChild(i); b.appendChild(t); b.appendChild(d); b.addEventListener("click", function () { [].forEach.call(nav.children, function (x) { x.classList.toggle("on", x === b); }); showS(false); m[3](); var L = $("list"); if (L && L.scrollIntoView) setTimeout(function () { L.scrollIntoView({ behavior: "smooth", block: "start" }); }, 60); }); nav.appendChild(b); });
+  /* v0 (1 Jan 2027, Asad: "button ke andar button, aasan"): pehle 6 group, andar us group ke kaam */
+  var GROUPS = [["pay", "💰", "Paisa", "Rate, withdraw, unlock"], ["ppl", "👥", "Log", "Users, tickets, staff"], ["lnk", "🔗", "Links", "Dhoondo, report, ads, domains"],
+    ["site", "🎨", "Site", "Editor, announcement"], ["haal", "📊", "Haal", "Overview, health, DB, log"], ["sys", "⚙️", "System", "Bots, backup"]];
+  var nav = el("div", "a51nav a77"), crumb = el("div", "a0cr");
+  function tile(ic, name, sub, fn, cls) { var b = el("button", "a77t" + (cls ? " " + cls : "")); b.type = "button"; b.appendChild(el("i", null, ic)); b.appendChild(el("b", null, name)); b.appendChild(el("small", null, sub)); b.addEventListener("click", fn); return b; }
+  function groups() { nav.textContent = ""; crumb.hidden = true; showS(false);
+    GROUPS.forEach(function (g) { nav.appendChild(tile(g[1], g[2], g[3], function () { inside(g); })); }); }
+  function inside(g) { nav.textContent = ""; crumb.hidden = false; crumb.textContent = ""; crumb.appendChild(btn("‹ Sab group", "ghost", function () { groups(); list(); }));
+    crumb.appendChild(el("b", null, g[1] + " " + g[2]));
+    MODS.filter(function (m) { return m[4] === g[0]; }).forEach(function (m) {
+      var b = tile(m[0], m[1], m[2], function () { [].forEach.call(nav.children, function (x) { x.classList.toggle("on", x === b); }); showS(false); m[3](); var L = $("list"); if (L && L.scrollIntoView) setTimeout(function () { L.scrollIntoView({ behavior: "smooth", block: "start" }); }, 60); });
+      nav.appendChild(b); }); }
+  groups();
   var lo = btn("🚪 Sab admin session band", "ghost", function () { if (!confirm("Saare admin / staff session band karein (aap bhi logout)?")) return; call("POST", "/api/admin/logout-all").then(function () { try { sessionStorage.removeItem("asb_adm_s"); } catch (e) {} location.reload(); }); });
-  var anchor = $("list"); anchor.parentNode.insertBefore(nav, anchor); anchor.parentNode.insertBefore(lo, anchor);
-  function vis() { var on = !!ses(); nav.hidden = !on; lo.hidden = !on;
+  var anchor = $("list"); anchor.parentNode.insertBefore(crumb, anchor); anchor.parentNode.insertBefore(nav, anchor); anchor.parentNode.insertBefore(lo, anchor);
+  function vis() { var on = !!ses(); nav.hidden = !on; lo.hidden = !on; if (!on) crumb.hidden = true;
     if (on) { [].forEach.call(document.querySelectorAll("#go,#gu,#gr,#gs,#ga"), function (x) { x.hidden = true; }); showS(false); } }   /* purane button ab dabbon ke andar */
   vis(); window.ASBADM_ON = vis;
 
