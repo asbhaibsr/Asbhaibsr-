@@ -1,3 +1,27 @@
+<div align="center">
+
+# 🔗 ASB Links · Link Shortener
+
+**Short link banao, har asli visit par kamao — captcha page, API (bots ke liye), naqli click rok, Telegram archive.**
+
+*Link shortener with captcha page, per-visit earnings, a GPLinks-style API for bots, anti-fake-click checks and Telegram archive. Node.js · Express · MongoDB.*
+
+[![Site](https://img.shields.io/badge/Site-up.asbrewards.online-7c5cff)](https://up.asbrewards.online)
+[![Owner](https://img.shields.io/badge/Owner-@asbhaibsr-26A5E4?logo=telegram&logoColor=white)](https://t.me/asbhaibsr)
+![Node](https://img.shields.io/badge/Node.js-18+-339933?logo=node.js&logoColor=white)
+![MongoDB](https://img.shields.io/badge/MongoDB-Atlas-47A248?logo=mongodb&logoColor=white)
+![License](https://img.shields.io/badge/License-All%20rights%20reserved-red)
+![Version](https://img.shields.io/badge/Version-0-ffc83d)
+
+</div>
+
+> [!IMPORTANT]
+> **© Copyright by - @asbhaibsr · All rights reserved.** Code dekh kar seekh sakte ho aur **idea** le sakte ho — par code, design,
+> tasveerein copy / deploy / bechna mana hai ([LICENSE](LICENSE)). Apna code, apna design, apna naam.
+
+> [!TIP]
+> **🛒 Apna shortener chahiye?** Likhit license + setup ke liye Telegram par baat karein: **[t.me/asbhaibsr](https://t.me/asbhaibsr)**
+
 # ASB Links + ASB Upload (Node.js + Express + MongoDB)
 
 ## v50 · 🔗 ASB Links — link shortener (naya)

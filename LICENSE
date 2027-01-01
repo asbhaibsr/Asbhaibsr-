@@ -1,18 +1,40 @@
-ASB Links / ASB Upload Site — PROPRIETARY LICENSE
+ASB Links / ASB Upload Site — SOURCE-AVAILABLE, ALL RIGHTS RESERVED
 Copyright (c) 2025-2027 asbhaibsr (Telegram: @asbhaibsr). All rights reserved.
+Version 0 · 1 January 2027
 
-Ye software (ASB Links: saara code, design, tasveerein aur awaazein) asbhaibsr ki property hai.
+Ye repo public hai taaki log DEKH sakein aur SEEKH sakein — ye "open source" NAHI hai.
+ASB Links ka saara code, design, tasveerein, animation aur awaazein asbhaibsr ki property hain.
 
-Bina asbhaibsr ki LIKHIT (written) permission ke aap ye NAHI kar sakte:
-  1. Code ya iska koi hissa copy, download karke dobara upload, ya kisi aur repo me daalna.
-  2. Iska bot, website ya shortener apne naam se chalana (deploy / host karna).
-  3. Code badalna, bechna, kiraye par dena, ya kisi ko dena.
-  4. Copyright notice (har file ke upar "Copyright by - @asbhaibsr") hatana ya badalna.
+✅ Aap ye kar sakte hain
+  1. Code padhna aur usse seekhna.
+  2. IDEA lena — jaise "link shortener jisme captcha page ho". Idea par kisi ka copyright nahi hota.
+     Bas apna khud ka code, apna design, apni tasveerein aur apna naam use karo.
+  3. GitHub ke apne rules (Terms of Service) ke hisaab se is repo ko GitHub par dekhna aur "fork" button dabana.
+     Fork karne se code USE karne ki permission NAHI milti.
 
-Code ya repo chahiye? Telegram par baat karein: https://t.me/asbhaibsr
+❌ Bina asbhaibsr ki LIKHIT (written) permission ke ye NAHI kar sakte
+  1. Code, design, tasveer, animation ya awaaz — ya inka koi hissa — copy karke apne project / repo / site me daalna.
+  2. Iska shortener, bot ya website apne naam se ya kisi bhi naam se chalana (deploy / host karna).
+  3. Code badal kar (rename / rewrite karke) apna bata kar chalana.
+  4. Bechna, kiraye par dena, kisi ko dena, ya "ASB" / "ASB Links" naam aur logo use karna.
+  5. Har file ke upar wala "Copyright by - @asbhaibsr" notice hatana ya badalna.
 
-English: This software is proprietary. No permission is granted to use, copy, modify,
-merge, publish, distribute, sublicense, deploy or sell any part of it without prior
-written permission from the copyright holder (asbhaibsr). Removing or altering the
-copyright notices is not allowed. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY
-OF ANY KIND.
+🛒 Code ya shortener apne liye chahiye?
+  License / setup ke liye Telegram par baat karein: https://t.me/asbhaibsr
+  Sirf likhit license (jisme naam, kitni jagah aur shartein likhi ho) hi permission hai.
+
+🚫 Copy mili to
+  GitHub par DMCA takedown, aur Telegram / hosting par report kiya jayega.
+
+Doosron ke hisse
+  npm packages (express, mongodb, helmet, qrcode…) aur koi bhi bahar ki file apne asli license me hi rehti hai;
+  ye license un par laagu nahi hota.
+
+English summary: This repository is source-available for viewing and learning only; it is not open source.
+You may read the code, learn from it and take general ideas (ideas and concepts are not protected), as long as you
+write your own code and use your own design, assets and name. No permission is granted to copy, use, modify, merge,
+publish, distribute, sublicense, deploy, host or sell any part of this software, its design, images, animations or
+sounds without prior written permission from the copyright holder (asbhaibsr). Forking on GitHub is allowed only as
+GitHub's Terms of Service require and grants no right to use the code. Removing or altering copyright notices is not
+allowed. Third-party components keep their own licences.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
